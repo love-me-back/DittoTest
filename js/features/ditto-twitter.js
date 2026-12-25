@@ -49,12 +49,27 @@ async function account(id){
   }
   return a;
 }
+/* 删除 Twitto 帐号（不动聊天室）：连同推文、评论、关注关系一起清掉 */
+async function removeAccount(id){
+  const gone=[id];if(!data.acc[id].couple&&data.acc['couple:'+id])gone.push('couple:'+id);
+  for(const x of gone){
+    const a=data.acc[x];
+    a.following.forEach(y=>{const b=data.acc[y];if(b)b.followers=Math.max(0,b.followers-1)});
+    Object.values(data.acc).forEach(b=>b.following=b.following.filter(y=>y!==x));
+    data.tweets=data.tweets.filter(t=>t.by!==x);
+    data.tweets.forEach(t=>{const out=new Set(t.c.filter(c=>c.who===x).map(c=>c.id));let more=true;while(more){more=false;t.c.forEach(c=>{if(out.has(c.p)&&!out.has(c.id)){out.add(c.id);more=true}})}t.c=t.c.filter(c=>!out.has(c.id))});
+    data.incoming=data.incoming.filter(y=>y!==x);data.notes=(data.notes||[]).filter(n=>n.who!==x);data.outbox=(data.outbox||[]).filter(o=>o.dream!==x);
+    delete data.req[x];delete data.followAt[x];if(data.invite)delete data.invite[x];
+    delete data.acc[x];if(!a.couple)data.removed=[...(data.removed||[]),x];
+  }
+  await save();
+}
 async function load(){
   if(window._dittoTwFrozen){data=data||await localforage.getItem(KEY());if(data)return}
   data=data||await localforage.getItem(KEY())||{acc:{},tweets:[],fans:[],lib:{...LIB}};
   data.req=data.req||{};data.incoming=data.incoming||[];data.followAt=data.followAt||{};
   const before=Object.keys(data.acc).length+','+data.tweets.length;
-  await account('me');for(const s of sessionList)await account(s.id);
+  await account('me');for(const s of sessionList)if(!(data.removed||[]).includes(s.id))await account(s.id);
   for(const id in data.acc)if(id!=='me'&&!data.acc[id].couple&&!sessionList.some(s=>s.id===id)){delete data.acc[id];data.tweets=data.tweets.filter(t=>t.by!==id)}
   if(before!==Object.keys(data.acc).length+','+data.tweets.length)await save();
 }
@@ -339,12 +354,12 @@ function profile(id){
   if(!own){
     const pair=data.acc['couple:'+id];
     item(pair?'前往情侣号':data.invite&&data.invite[id]?'情侣号邀请已发送':'邀请开情侣号',async()=>{if(pair)return show(()=>profile(pair.id));data.invite={...data.invite,[id]:Date.now()+rnd(6e3,12e4)};await save();show(()=>profile(id))},'heart','两人一起经营的帐号');
-    item('让 TA 发一条',async()=>{const x=await extras(id);await post(id,x.text,id,{sticker:x.sticker});show(()=>profile(id))},'feather','从 TA 的字卡里抽一条');
+    item('让梦角发一条',async()=>{const x=await extras(id);await post(id,x.text,id,{sticker:x.sticker});show(()=>profile(id))},'feather','从梦角的字卡里抽一条');
     item('发文机率与关注动态',()=>show(()=>rates(id)),'sliders','评论、回复、附图与取关');
-    item('编辑 TA 的资料',()=>show(()=>edit(id)),'user-pen','头像、名称与字卡分组');
-    if(follows(id,'me'))item('移除这位关注者',async()=>{setFollow(id,'me',false);data.followAt[id]=Date.now()+rnd(1,6)*HOUR;await save();show(()=>profile(id))},'user-minus','TA 之后可能再来关注');
+    item('编辑梦角的资料',()=>show(()=>edit(id)),'user-pen','头像、名称与字卡分组');
+    if(follows(id,'me'))item('移除这位关注者',async()=>{setFollow(id,'me',false);data.followAt[id]=Date.now()+rnd(1,6)*HOUR;await save();show(()=>profile(id))},'user-minus','梦角之后可能再来关注');
   }
-  if(a.couple)item('让 TA 发一条',async()=>{const x=await extras(a.dream);await post(id,x.text,a.dream,{sticker:x.sticker});show(()=>profile(id))},'feather','从 TA 的字卡里抽一条');
+  if(a.couple)item('让梦角发一条',async()=>{const x=await extras(a.dream);await post(id,x.text,a.dream,{sticker:x.sticker});show(()=>profile(id))},'feather','从梦角的字卡里抽一条');
   const bell=round('通知','bell',()=>show(notify_)),count=unread();if(count)bell.append(el('span','tw-badge',count>99?'99+':count));
   const right=el('span','tw-right');
   bn.append(round('返回主屏','arrow-left',()=>root.remove()),right);right.append(bell,round('更多','ellipsis',()=>menu.hidden=!menu.hidden));
@@ -457,12 +472,21 @@ async function edit(id){
     checks.forEach(c=>setFollow(id,c.value,c.checked));
     if(changed){a.followers=f;delete a.ramp;a.mode=modeOf(f);a.boost=0;a.nextAt=Date.now()+interval(a)}
     await save();show(()=>profile(id))}));
+  if(id!=='me'){
+    const what=a.couple?'情侣帐号':'梦角帐号';
+    body.append(btn('ditto-btn tw-danger','删除这个'+what,async()=>{
+      if(!confirm('删除「'+a.name+'」的 Twitto '+what+'？推文与评论会一起删除，无法复原。聊天室和聊天记录不受影响。'))return;
+      await removeAccount(id);show(()=>profile('me'))}));
+  }
 }
+
 function config(){
   body.append(btn('tw-link','‹ 返回',()=>show(()=>profile('me'))),el('small','tw-sign','路人字卡库：一行一个，会随机组合'));
   const names={pre:'昵称前半',suf:'昵称后半',handle:'帐号 ID 词根（英文）',open:'留言开头',body:'留言内容',tail:'留言结尾'};
   card('Twitto 单独备份','cloud-arrow-up');body.append(primary('导出 Twitto 备份',exportTwitter));
   const pickFile=field('导入 Twitto 备份（会覆盖现有 Twitto 资料）','','file');const pickText=pickFile.parentNode.querySelector('.tw-pick b');if(pickText)pickText.textContent='选择备份文件';pickFile.accept='.json,application/json';pickFile.onchange=()=>{const f=pickFile.files[0];pickFile.value='';if(pickText)pickText.textContent='选择备份文件';if(f)importTwitter(f)};
+  const back=sessionList.filter(x=>(data.removed||[]).includes(x.id));
+  if(back.length){card('重新开通梦角帐号','user-plus');back.forEach(x=>body.append(btn('ditto-btn','开通「'+x.name+'」',async()=>{data.removed=data.removed.filter(y=>y!==x.id);await account(x.id);await save();show(()=>profile(x.id))})))}
   card('每条推文的路人回复上限','comments');const range=data.range||[10,30],limits=['最少','最多'].map((t,i)=>{const x=field(t,range[i],'range');x.min=0;x.max=60;x.value=range[i];const v=el('output','',x.value+' 条');x.before(v);x.oninput=()=>v.textContent=x.value+' 条';return x});
   card('路人字卡库','address-card');const boxes=Object.entries(names).map(([k,n])=>[k,field(n,data.lib[k],'area')]);
   body.append(primary('保存',async()=>{boxes.forEach(([k,i])=>data.lib[k]=i.value);data.range=limits.map(x=>+x.value).sort((a,b)=>a-b);await save();show(()=>profile('me'))}));

@@ -204,7 +204,7 @@ function profile(c){
   box=section(body,'聊天设置 — 节奏（此角色专属）','hourglass-half');
   const min=field('最短回复延迟（秒）',(c.conf.replyDelayMin||3000)/1000,'number'),max=field('最长回复延迟（秒）',(c.conf.replyDelayMax||7000)/1000,'number');
   const typing=field('输入中泡泡文字（留空用默认）',c.conf.typingText||'');
-  const links=section(body,'快捷入口','bolt');links.append(tile('feather','#4a90d9','Twitto 发文机率','TA 的发推与回复设置',()=>window.dittoTwitter(c.s.id)),tile('comments','#2bb58a','进入聊天','打开和 TA 的聊天室',()=>enter(c.s.id)));
+  const links=section(body,'快捷入口','bolt');links.append(tile('feather','#4a90d9','Twitto 发文机率','梦角的发推与回复设置',()=>window.dittoTwitter(c.s.id)),tile('comments','#2bb58a','进入聊天','打开和梦角的聊天室',()=>enter(c.s.id)));
   body.append(btn('dt-primary','保存',async()=>{
     const lo=Math.max(1,+min.value||3),hi=Math.max(lo,+max.value||7),patch={partnerName:name.value.trim()||c.name,replyDelayMin:lo*1000,replyDelayMax:hi*1000,typingText:typing.value.trim()};
     await put(c.s.id,'chatSettings',Object.assign(c.current?settings:c.conf,patch));
