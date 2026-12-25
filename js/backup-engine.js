@@ -495,7 +495,7 @@
         var curSid = typeof SESSION_ID !== 'undefined' ? SESSION_ID : null;
         var appPfx = data.appPrefix || (typeof APP_PREFIX !== 'undefined' ? APP_PREFIX : 'CHAT_APP_V3_');
         var needRemap = backupSid && curSid && backupSid !== curSid;
-        // Twitter 资料里记着角色编号：随会话一起换号；写入后暂停 Twitter，避免旧内存盖掉导入内容
+        // Twitto 资料里记着角色编号：随会话一起换号；写入后暂停 Twitto，避免旧内存盖掉导入内容
         lfKeys.forEach(function (k) {
             if (k.indexOf('dittoTwitter') === -1) return;
             window._dittoTwFrozen = true;

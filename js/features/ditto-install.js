@@ -5,6 +5,7 @@ const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=nu
 const ua=navigator.userAgent,ios=/iPhone|iPad|iPod/.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1);
 const inApp=/MicroMessenger|Line\/|Instagram|FBAN|FBAV|xhsdiscover|Weibo|QQ\//i.test(ua);
 const installed=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+addEventListener('appinstalled',()=>{window.dittoPrompt=null;if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()});
 window.dittoInstall=function(openData){
   home.querySelector('.ditto-page')?.remove();
   const page=el('div','ditto-page'),head=el('div','ditto-page-head'),body=el('div','ditto-page-body ditto-install');
@@ -26,6 +27,15 @@ window.dittoInstall=function(openData){
   const warn=section(body,'安装前请先做全量备份','triangle-exclamation');warn.classList.add('dt-danger');warn.setAttribute('role','alert');
   warn.append(el('p','','资料只存在目前这个浏览器里。直接改用桌面App（尤其是 iOS）可能看不到原有的字卡和聊天记录，清除浏览器或删除图标也可能弄丢。'),el('p','','导出时请勾选全部项目（包括表情包），装好后在桌面App里导入，核对无误前不要删除旧资料。'));
   section(body,'备份与恢复','cloud-arrow-up').append(tile('layer-group','#4a90d9','前往数据管理备份','全量备份所有设置与数据',()=>{page.remove();openData()}));
+  const status=section(body,'安装状态','circle-check');
+  const line=(name)=>{const row=el('div','ditto-row ditto-state'),v=el('small','','检查中…');row.append(el('b','',name),v);status.append(row);return v};
+  const secure=line('安全连接（HTTPS）'),offline=line('离线打开'),keep=line('资料防自动清理');
+  secure.textContent=window.isSecureContext&&/^https?:/.test(location.protocol)?'已启用':'未启用，需放到 https 网址';
+  if('serviceWorker' in navigator&&/^https?:/.test(location.protocol))navigator.serviceWorker.ready.then(()=>offline.textContent='已就绪');else offline.textContent='这里不支持';
+  if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().then(ok=>keep.textContent=ok?'浏览器已同意':'浏览器未同意，请定期备份');else keep.textContent='这里不支持';
+  status.append(tile('rotate','#2bb58a','检查更新','联网时打开即为最新版',async()=>{
+    const reg=navigator.serviceWorker&&await navigator.serviceWorker.getRegistration();if(!reg||!navigator.onLine)return say('现在无法检查，请联网后再试',[]);
+    try{await reg.update();location.reload()}catch(e){say('检查失败，请稍后再试',[])}}));
   paint();page.append(head,body);home.append(page);
 };
 })();

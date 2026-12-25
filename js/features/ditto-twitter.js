@@ -1,4 +1,4 @@
-/* DITTO Twitter：本机模拟的社交主页，路人账号全部为虚拟 */
+/* DITTO Twitto：本机模拟的社交主页，路人账号全部为虚拟 */
 (function(){
 const home=document.getElementById('ditto-home-screen');if(!home)return;
 const HOUR=36e5,KEY=()=>APP_PREFIX+'dittoTwitter';
@@ -13,19 +13,19 @@ const LIB={pre:'今天也在\n橘子\n早八\n路过的\n想睡的\n雪天\n放�
  body:'这也太甜了吧\n祝你们天天开心\n好喜欢这张的感觉\n请继续更新\n今天被治愈到了\n我先磕为敬\n要一直好好的\n是谁让你这么开心',tail:'！\n～\n。\n（撒花）\n……\n\n'};
 let data=null,view=null,busy=false,cur='me';
 const save=()=>window._dittoTwFrozen?Promise.resolve():localforage.setItem(KEY(),data);
-/* ── 单独备份 Twitter ── */
+/* ── 单独备份 Twitto ── */
 async function exportTwitter(){
   await load();
   const blob=new Blob([JSON.stringify({type:'ditto-twitter',version:1,sessions:sessionList.map(s=>({id:s.id,name:s.name})),data})],{type:'application/json'});
-  const a=el('a');a.href=URL.createObjectURL(blob);a.download='ditto-twitter-'+new Date().toISOString().slice(0,10)+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+  const a=el('a');a.href=URL.createObjectURL(blob);a.download='ditto-twitto-'+new Date().toISOString().slice(0,10)+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);
 }
 async function importTwitter(file){
   let pack;try{pack=JSON.parse(await file.text())}catch(e){return alert('读取失败：这不是有效的备份文件')}
-  const d=pack&&pack.data;if(!pack||pack.type!=='ditto-twitter'||!d||!d.acc||!d.acc.me||!Array.isArray(d.tweets))return alert('这不是 Twitter 单独备份文件');
+  const d=pack&&pack.data;if(!pack||pack.type!=='ditto-twitter'||!d||!d.acc||!d.acc.me||!Array.isArray(d.tweets))return alert('这不是 Twitto 单独备份文件');
   let text=JSON.stringify(d),lost=[];
   (pack.sessions||[]).forEach(o=>{if(sessionList.some(s=>s.id===o.id))return;const m=sessionList.find(s=>s.name===o.name);if(m)text=text.split(o.id).join(m.id);else if(d.acc[o.id])lost.push(o.name)});
-  if(!confirm('导入会覆盖现在的 Twitter 资料。'+(lost.length?'\n以下角色在本机找不到，其帐号与推文不会保留：'+lost.join('、')+'。请先建立同名角色。':'')+'\n确定导入？'))return;
-  data=JSON.parse(text);data.lib=data.lib||{...LIB};data.fans=data.fans||[];await save();data=null;await load();show(()=>profile('me'));alert('Twitter 备份已导入');
+  if(!confirm('导入会覆盖现在的 Twitto 资料。'+(lost.length?'\n以下角色在本机找不到，其帐号与推文不会保留：'+lost.join('、')+'。请先建立同名角色。':'')+'\n确定导入？'))return;
+  data=JSON.parse(text);data.lib=data.lib||{...LIB};data.fans=data.fans||[];await save();data=null;await load();show(()=>profile('me'));alert('Twitto 备份已导入');
 }
 window.dittoTwitterExport=exportTwitter;
 const sget=(id,k)=>localforage.getItem(APP_PREFIX+id+'_'+k);
@@ -75,7 +75,7 @@ async function cardOf(id){
   pool=pool.filter(t=>t&&!off.includes(t));return pool.length?pick(pool):'……';
 }
 /* ── 梦角机率、表情包 ── */
-const RATES={post:['自动发推',50],comment:['评论推文',90],reply:['回复留言',80],sticker:['附带表情包',30],emoji:['附带 Emoji',30],flirt:['回复路人秀恩爱',30],follow:['关注其他梦角',30]};
+const RATES={post:['自动发推',50],comment:['评论推文',90],reply:['回复留言',80],sticker:['附带表情包',30],emoji:['附带 Emoji',30],flirt:['回复路人秀恩爱',30],share:['转发推文到你的 Milk',30],follow:['关注其他梦角',30]};
 const rate=(id,k)=>{const r=(data.acc[id]||{}).rates||{};return r[k]??RATES[k][1]};
 const hit=(id,k)=>Math.random()*100<rate(id,k);
 const stickersOf=async id=>(id===SESSION_ID?stickerLibrary:await sget(id,'stickerLibrary'))||[];
@@ -115,6 +115,7 @@ async function post(by,text,author,more){
   /* 路人留言（含接话）不超过本条上限：从没有下文的最新路人留言删起 */
   const passers=()=>t.c.filter(c=>c.who.startsWith('fan:'));
   while(passers().length>n){const leaf=passers().filter(c=>!c.id.endsWith('g')&&!t.c.some(x=>x.p===c.id)).sort((x,y)=>y.at-x.at)[0]||passers().pop();t.c.splice(t.c.indexOf(leaf),1)}
+  queueShare(t);
   data.tweets.unshift(t);data.tweets.length=Math.min(data.tweets.length,150);await save();return t;
 }
 /* ── 关注者涨跌 ── */
@@ -197,9 +198,9 @@ function cycles(){
 const left=t=>{const s=Math.max(0,Math.ceil((t-Date.now())/1000));return Math.floor(s/3600)+'时'+Math.floor(s%3600/60)+'分'+s%60+'秒'};
 window.dittoTwStatus=async function(container,id){
   const box=el('div','rc-detail');container.append(box);await load();
-  const draw=()=>{const a=data.acc[id];if(!a||!a.cyc){box.replaceChildren(el('strong','','Twitter'),el('small','tw-sign','资料准备中…'));return}
+  const draw=()=>{const a=data.acc[id];if(!a||!a.cyc){box.replaceChildren(el('strong','','Twitto'),el('small','tw-sign','资料准备中…'));return}
     const names=dreamsList().filter(x=>x.id!==id&&follows(id,x.id)).map(x=>x.name).join('、')||'无';
-    box.replaceChildren(el('strong','','Twitter 关注动态'),...[
+    box.replaceChildren(el('strong','','Twitto 关注动态'),...[
       '是否关注你：'+(follows(id,'me')?'正在关注':'未关注'),
       '关注中的梦角：'+names,
       '本周取关你的机率：'+a.cyc.wp.toFixed(1)+'%（'+left(a.cyc.w)+'后判定）',
@@ -208,7 +209,7 @@ window.dittoTwStatus=async function(container,id){
   draw();const timer=setInterval(()=>{if(!box.isConnected)return clearInterval(timer);draw()},1000);
 };
 async function social(){
-  let changed=cycles();const now=Date.now(),me=data.acc.me;
+  let changed=cycles();if(shuffle())changed=true;if(await sendQueued())changed=true;const now=Date.now(),me=data.acc.me;
   for(const [id,r] of Object.entries(data.req)){
     if(r.status!=='pending'||now<r.due||!data.acc[id])continue;changed=true;
     if(r.ok){setFollow('me',id,true);delete data.req[id];toast(data.acc[id].name+' 通过了你的关注申请')}
@@ -232,6 +233,67 @@ function inbox(){
     row.append(avatar(data.acc[id],30),name(data.acc[id]),btn('ditto-btn','批准',()=>done(true)),btn('ditto-btn','拒绝',()=>done(false)));body.append(row)});
 }
 function name(x){const d=el('span');d.append(el('b','',x.name),el('small','',' @'+x.handle));return d}
+function sheet(title){
+  const o=el('div','tw-pop'),box=el('div','tw-pop-box');o.onclick=e=>{if(e.target===o)o.remove()};
+  box.append(el('b','',title));o.append(box);root.append(o);return{box,close:()=>o.remove()};
+}
+function manage(t){
+  const {box,close}=sheet('这条推文');
+  const first=()=>{box.replaceChildren(el('b','','这条推文'),
+    btn('tw-item','编辑',()=>{const area=el('textarea');area.value=t.text;area.rows=4;area.setAttribute('aria-label','编辑推文');
+      box.replaceChildren(el('b','','编辑推文'),area,primary('保存',async()=>{const v=area.value.trim();if(!v&&!(t.images||[]).length&&!t.sticker)return;t.text=v;t.edited=true;await save();close();refresh()}),btn('tw-item','取消',close))}),
+    btn('tw-item tw-danger','删除',()=>box.replaceChildren(el('b','','确定删除？删除后无法复原'),
+      btn('tw-item tw-danger','确认删除',async()=>{data.tweets=data.tweets.filter(x=>x.id!==t.id);data.outbox=(data.outbox||[]).filter(x=>x.tweet!==t.id);await save();close();show(()=>profile(t.by))}),btn('tw-item','取消',first))),
+    btn('tw-item','取消',close))};
+  first();
+}
+function refresh(){const fn=view,y=body.scrollTop;show(fn);body.scrollTop=y}
+function taps(node,t,single){
+  let timer=0;node.addEventListener('click',e=>{
+    if(e.target.closest('button,input,textarea'))return;
+    if(timer){clearTimeout(timer);timer=0;manage(t);return}
+    timer=setTimeout(()=>{timer=0;if(single&&node.isConnected)single()},320);
+  });
+}
+const quote=o=>{const a=who(o.who||o.author||o.by);return '【Twitto 分享】'+a.name+' @'+a.handle+'\n'+(o.text||'[图片／表情包]')};
+async function deliver(sid,fromDream,text,image){
+  const name=fromDream?(data.acc[sid]||{}).name||'梦角':'user';
+  const m={id:Date.now()+Math.random(),sender:name,text,image,timestamp:new Date(),status:fromDream?'received':'sent',favorited:false,note:null,replyTo:null,type:'normal'};
+  if(sid===SESSION_ID)return addMessage(m);
+  const list=await sget(sid,'chatMessages')||[];list.push(m);await localforage.setItem(APP_PREFIX+sid+'_chatMessages',list);
+}
+function share(o){
+  const {box,close}=sheet('分享到 Milk'),boxes=[];
+  sessionList.forEach(s=>{const l=el('label','tw-check'),c=el('input');c.type='checkbox';c.value=s.id;l.append(el('span','',(data.acc[s.id]||{}).name||s.name),c);box.append(l);boxes.push(c)});
+  box.append(primary('发送',async()=>{
+    const ids=boxes.filter(c=>c.checked).map(c=>c.value);if(!ids.length)return;
+    // 分享评论时只带上原推文和被点的这一条
+    const root_=o.c?null:data.tweets.find(t=>t.c.some(c=>c.id===o.id));
+    const text=root_?quote(root_)+'\n↳ '+who(o.who).name+'：'+o.text:quote(o);
+    close();for(const id of ids)await deliver(id,false,text,o.sticker||(o.images||[])[0]||(root_&&((root_.images||[])[0]||root_.sticker)));toast('已发送到 '+ids.length+' 个聊天室');
+  }),btn('tw-item','取消',close));
+}
+/* 梦角按机率把推文转发给你；机率每 2 小时随机变动 2–8 项 */
+function queueShare(t){
+  const ids=t.by==='me'?Object.values(data.acc).filter(a=>a.following.includes('me')&&!a.couple&&a.id!=='me').map(a=>a.id):data.acc[t.by]&&!data.acc[t.by].couple?[t.by]:[];
+  ids.forEach(id=>{if(hit(id,'share'))(data.outbox=data.outbox||[]).push({dream:id,tweet:t.id,at:Date.now()+rnd(1e4,18e4)})});
+}
+async function sendQueued(){
+  const due=(data.outbox||[]).filter(x=>x.at<=Date.now());if(!due.length)return false;
+  data.outbox=data.outbox.filter(x=>x.at>Date.now());
+  for(const x of due){const t=data.tweets.find(y=>y.id===x.tweet);if(t&&data.acc[x.dream]&&sessionList.some(s=>s.id===x.dream))await deliver(x.dream,true,quote(t),(t.images||[])[0]||t.sticker)}
+  return true;
+}
+const TWO=2*HOUR;
+function shuffle(){
+  let changed=false;const now=Date.now();
+  for(const a of Object.values(data.acc)){
+    if(a.id==='me'||a.couple||(a.shuffleAt&&now<a.shuffleAt))continue;
+    if(a.shuffleAt){a.rates={...a.rates};Object.keys(RATES).sort(()=>Math.random()-.5).slice(0,int(2,8)).forEach(k=>a.rates[k]=int(0,100))}
+    a.shuffleAt=now+TWO;changed=true;
+  }
+  return changed;
+}
 function stats(o,onReply,count){
   const d=el('div','tw-st'),c=count!=null?count:o.c?o.c.filter(x=>x.at<=Date.now()).length:o.n||0;
   const act=(label,icon,value,fn)=>{const x=el(fn?'button':'span','tw-act'),em=el('em'),i=el('i');if(fn)x.type='button';x.title=label;
@@ -241,8 +303,8 @@ function stats(o,onReply,count){
   act('转发','retweet',()=>grown(o.r,o.at)+(o.reposted?1:0),async()=>{o.reposted=!o.reposted;await save()});
   act('喜欢','heart',()=>grown(o.l,o.at)+(o.liked?1:0),async()=>{o.liked=!o.liked;await save()});
   act('查看','chart-simple',()=>grown(o.v,o.at));
-  d.append(ico('arrow-up-from-bracket'));return d}
-function row(t){const a=who(t.by),b=el('div','tw-post'),m=el('div'),go=()=>show(()=>tweet(t.open||t.id));b.tabIndex=0;b.setAttribute('role','button');b.onclick=go;b.onkeydown=e=>{if(e.key==='Enter'&&e.target===b)go()};m.append(name(a),el('small','',' · '+ago(t.at)));
+  const sh=btn('tw-act','',e=>{e.stopPropagation();share(o)});sh.append(ico('arrow-up-from-bracket'));sh.setAttribute('aria-label','分享');d.append(sh);return d}
+function row(t){const a=who(t.by),b=el('div','tw-post'),m=el('div'),go=()=>show(()=>tweet(t.open||t.id));b.tabIndex=0;b.setAttribute('role','button');const real=t.ref?null:data.tweets.find(x=>x.id===t.id);if(real)taps(b,real,go);else b.onclick=go;b.onkeydown=e=>{if(e.key==='Enter'&&e.target===b)go()};m.append(name(a),el('small','',' · '+ago(t.at)));
   if(t.author!==t.by)m.append(el('small','tw-sign','— '+who(t.author).name));m.append(el('p','',t.text),...extraNodes(t),stats(t.ref||t,()=>{go();body.querySelector('.tw-reply input')?.focus()},t.ref?t.n:null));b.append(avatar(a,40),m);return b}
 function notices(){
   const list=(data.notes||[]).filter(n=>data.acc[n.who]).map(n=>({...n}));
@@ -337,6 +399,7 @@ function rates(id){
   body.append(btn('tw-link','‹ 返回',()=>show(()=>profile(id))),el('b','tw-name',a.name+' · 发文机率'),
     el('small','tw-sign',locked?'反向模式下由系统锁定；只有作弊钥匙生效时才能调整。':'一般模式，可自由调整（0–100%）。'));
   card('互动机率','sliders');const boxes=Object.entries(RATES).map(([k,[label]])=>{const i=field(label+'机率',rate(id,k),'range');i.min=0;i.max=100;i.value=rate(id,k);i.disabled=locked;const v=el('output','',i.value+'%');i.before(v);i.oninput=()=>v.textContent=i.value+'%';return[k,i]});
+  body.append(el('small','tw-sign','系统每 2 小时随机改动其中 2–8 项'+(data.acc[id].shuffleAt?'；下次约 '+new Date(data.acc[id].shuffleAt).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'}):'')+'。'));
   window.dittoTwStatus(body,id);
   if(!locked)body.append(primary('保存',async()=>{if(window._rcTwLocked(id))return show(()=>rates(id));
     a.rates=Object.fromEntries(boxes.map(([k,i])=>[k,Math.min(100,Math.max(0,+i.value||0))]));await save();show(()=>profile(id))}));
@@ -345,7 +408,7 @@ function tweet(id){
   const t=data.tweets.find(x=>x.id===id);if(!t)return profile('me');if(locked(data.acc[t.by]))return profile(t.by);
   const a=who(t.by),d=new Date(t.at),top=el('div','tw-post');top.append(avatar(a,44),name(a));
   const meta=el('small','',d.toLocaleString('zh-CN',{dateStyle:'long',timeStyle:'short'})+' · '+wan(grown(t.v,t.at))+' 次查看');
-  body.append(btn('tw-link','‹ 主页',()=>show(()=>profile(t.by))),top,el('p','tw-main',t.text),...extraNodes(t),meta,stats(t,()=>{replyTo=null;input.placeholder='发表回复';input.focus()}));
+  body.append(btn('tw-link','‹ 主页',()=>show(()=>profile(t.by))),top,(()=>{const x=el('p','tw-main',t.text+(t.edited?'（已编辑）':''));taps(x,t);taps(top,t);return x})(),...extraNodes(t),meta,stats(t,()=>{replyTo=null;input.placeholder='发表回复';input.focus()}));
   const seen=t.c.filter(c=>c.at<=Date.now());
   const draw=(parent,depth)=>seen.filter(c=>c.p===parent).sort((x,y)=>x.at-y.at).forEach(c=>{
     const w=who(c.who),n=el('div','tw-post'),m=el('div'),up=seen.find(x=>x.id===parent),kids=seen.filter(x=>x.p===c.id);
@@ -398,8 +461,8 @@ async function edit(id){
 function config(){
   body.append(btn('tw-link','‹ 返回',()=>show(()=>profile('me'))),el('small','tw-sign','路人字卡库：一行一个，会随机组合'));
   const names={pre:'昵称前半',suf:'昵称后半',handle:'帐号 ID 词根（英文）',open:'留言开头',body:'留言内容',tail:'留言结尾'};
-  card('Twitter 单独备份','cloud-arrow-up');body.append(primary('导出 Twitter 备份',exportTwitter));
-  const pickFile=field('导入 Twitter 备份（会覆盖现有 Twitter 资料）','','file');const pickText=pickFile.parentNode.querySelector('.tw-pick b');if(pickText)pickText.textContent='选择备份文件';pickFile.accept='.json,application/json';pickFile.onchange=()=>{const f=pickFile.files[0];pickFile.value='';if(pickText)pickText.textContent='选择备份文件';if(f)importTwitter(f)};
+  card('Twitto 单独备份','cloud-arrow-up');body.append(primary('导出 Twitto 备份',exportTwitter));
+  const pickFile=field('导入 Twitto 备份（会覆盖现有 Twitto 资料）','','file');const pickText=pickFile.parentNode.querySelector('.tw-pick b');if(pickText)pickText.textContent='选择备份文件';pickFile.accept='.json,application/json';pickFile.onchange=()=>{const f=pickFile.files[0];pickFile.value='';if(pickText)pickText.textContent='选择备份文件';if(f)importTwitter(f)};
   card('每条推文的路人回复上限','comments');const range=data.range||[10,30],limits=['最少','最多'].map((t,i)=>{const x=field(t,range[i],'range');x.min=0;x.max=60;x.value=range[i];const v=el('output','',x.value+' 条');x.before(v);x.oninput=()=>v.textContent=x.value+' 条';return x});
   card('路人字卡库','address-card');const boxes=Object.entries(names).map(([k,n])=>[k,field(n,data.lib[k],'area')]);
   body.append(primary('保存',async()=>{boxes.forEach(([k,i])=>data.lib[k]=i.value);data.range=limits.map(x=>+x.value).sort((a,b)=>a-b);await save();show(()=>profile('me'))}));
@@ -414,21 +477,22 @@ setInterval(async()=>{
   }
 },3000);
 function boot(){
-  const o=el('div','tw-boot'),cv=el('canvas'),win=el('div','tw-win'),bar=el('div','tw-load'),fill=el('i'),pct=el('small','','LOADING 0%');
-  const ms=int(5500,8500),title=el('b','tw-glitch','DITTO × Twitter');title.dataset.t=title.textContent;
-  bar.append(fill);win.append(el('span','tw-win-bar','♡ ditto.exe　_ □ ×'),title,el('em','','in my dreams'),bar,pct);
-  cv.width=90;cv.height=160;const g=cv.getContext('2d'),img=g.createImageData(90,160),still=matchMedia('(prefers-reduced-motion:reduce)').matches;
-  o.append(cv,el('span','tw-rec','● REC　SP'),win,btn('tw-skip','跳过 ▶▶',()=>o.remove()));document.body.append(o);
+  const o=el('div','tw-boot'),win=el('div','tw-win'),line=el('div','tw-type'),text=el('span'),hint=el('small','','> connecting_'),bar=el('div','tw-load'),fill=el('i');
+  const ms=int(3200,4600),word='Twitto',still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+  line.append(el('span','','>'),text,el('i','tw-caret'));bar.append(fill);win.append(el('span','tw-win-bar','♡ twitto.exe　_ □ ×'),line,bar,hint);
+  o.append(el('span','tw-rec','● REC　SP'),win,btn('tw-skip','跳过 ▶▶',()=>o.remove()));document.body.append(o);
   const start=Date.now(),timer=setInterval(()=>{
-    const q=Math.min(1,(Date.now()-start)/ms);if(!o.isConnected||q>=1){clearInterval(timer);o.classList.add('done');setTimeout(()=>o.remove(),400);return}
-    if(!still)for(let i=0;i<img.data.length;i+=4){const v=Math.random()*255;img.data[i]=img.data[i+1]=img.data[i+2]=v;img.data[i+3]=255}
-    g.putImageData(img,0,0);fill.style.width=Math.floor(q*16)/16*100+'%';pct.textContent='LOADING '+Math.floor(q*100)+'%';o.classList.toggle('jolt',!still&&Math.random()<.08);
-  },90);
+    const q=Math.min(1,(Date.now()-start)/ms);
+    if(!o.isConnected||q>=1){clearInterval(timer);o.classList.add('done');setTimeout(()=>o.remove(),350);return}
+    text.textContent=still?word:word.slice(0,Math.floor(Math.max(0,q-.08)/.62*word.length));
+    fill.style.width=Math.floor(q*14)/14*100+'%';hint.textContent=q<.7?'> typing_':q<.92?'> loading timeline_':'> welcome ♡';
+    o.classList.toggle('jolt',!still&&q>.72&&q<.8);
+  },60);
 }
 window.dittoTwitter=async function(ratesFor){
   home.querySelector('.ditto-page')?.remove();await load();
   root=el('div','ditto-page');const head=el('div','ditto-page-head');body=el('div','ditto-page-body tw');
-  head.append(btn('ditto-btn','‹ 返回',()=>root.remove()),el('strong','','Twitter'),btn('ditto-btn','设置',()=>show(config)));
+  head.append(btn('ditto-btn','‹ 返回',()=>root.remove()),el('strong','','Twitto'),btn('ditto-btn','设置',()=>show(config)));
   root.append(head,body);home.append(root);if(!ratesFor)boot();show(()=>ratesFor&&data.acc[ratesFor]?rates(ratesFor):profile('me'));
 };
 })();

@@ -45,7 +45,7 @@ if (exportAllBtn) {
                         <label style="display:flex;align-items:center;gap:10px;cursor:pointer;padding:10px 12px;border:1px solid var(--border-color);border-radius:12px;background:var(--primary-bg);font-size:13px;color:var(--text-primary);">
 <input type="checkbox" id="_bk_twitter" checked style="accent-color:var(--accent-color);width:15px;height:15px;">
 <i class="fas fa-feather" style="color:var(--accent-color);width:16px;text-align:center;"></i>
-<span>Twitter（帐号、推文、图片、通知）</span>
+<span>Twitto（帐号、推文、图片、通知）</span>
 </label>
 <label style="display:flex;align-items:center;gap:10px;cursor:pointer;padding:10px 12px;border:1px solid var(--border-color);border-radius:12px;background:var(--primary-bg);font-size:13px;color:var(--text-primary);">
                             <input type="checkbox" id="_bk_stickers" style="accent-color:var(--accent-color);width:15px;height:15px;">
