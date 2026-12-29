@@ -7,7 +7,7 @@ const PAL={霧砂:['d9d9dc e8e8ea 20282a 646060 ffffff a89789 20282a','20282a 2d
 社團室:['ebe9e4 f6f5f2 342d25 4f532c ffffff d9cfba 342d25','242c33 3b4950 dfe6e8 94a4ab 242c33 3b4950 dfe6e8'],
 灰紫:['c9c8cd e8e8ea 25241d a5aec3 25241d b7a8ab 25241d','25241d 35342c e4e2e2 a99da0 25241d 666466 ffffff'],
 灰紫二:['a5aec3 cbcace 25241d 25241d ffffff cbcace 25241d','666466 77757a f2f2f2 a5aec3 25241d 25241d ffffff']};
-let role='me',D,db,view='home',cur='全部',q='',sort='new',picked=null,typing=false,timer;
+let role='me',D,db,view='home',cur='全部',q='',sort='new',picked=null,typing=false,timer,expandedCardGroups=new Set();
 const $=s=>document.querySelector(s),rnd=a=>a[Math.random()*a.length|0],between=(a,b)=>Math.min(a,b)+Math.random()*Math.abs(b-a),chance=p=>Math.random()*100<p;
 function el(t,a={},...kids){const e=document.createElement(t);for(const k in a){if(k in e)e[k]=a[k];else e.setAttribute(k,a[k])}e.append(...kids.flat().filter(x=>x||x===0));return e}
 const P={back:'M15 5l-7 7 7 7',chat:'M21 11.5a8.5 8.5 0 01-12.6 7.4L3 21l2-5.4A8.5 8.5 0 1121 11.5z',card:'M4 7h13v13H4zM7 4h13v13',bell:'M6 16V10a6 6 0 0112 0v6l2 2H4zM10 21h4',look:'M12 3a9 9 0 100 18c2 0 2-2 1-3s0-3 2-3h3c2 0 3-1 3-3 0-5-4-9-9-9zM7.5 11h.01M10 7h.01M15 7.5h.01',group:'M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-8 14-8 14 0M17 4a4 4 0 010 7M18 15c3 0 4 3 4 6',data:'M4 6c0-4 16-4 16 0s-16 4-16 0v12c0 4 16 4 16 0V6M4 12c0 4 16 4 16 0',send:'M22 2L11 13M22 2l-7 20-4-9-9-4z',speak:'M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4',plus:'M12 5v14M5 12h14',more:'M5 12h.01M12 12h.01M19 12h.01'};
@@ -112,7 +112,22 @@ function cards(){if(!roles().includes(role))role='me';const gs=groupsOf(role);if
  const done=()=>{save('cards','groups');close();render()};
  const moveTo=ids=>sheet(roles().map(r=>[el('h3',{},roleName(r)),el('div',{className:'chips'},groupsOf(r).map(g=>btn(g.n,()=>{let skip=0;D.cards.filter(c=>ids.has(c.id)).forEach(c=>{if(D.cards.some(x=>x!==c&&x.r===r&&x.t===c.t))return skip++;c.r=r;c.g=g.n});picked=null;done();if(skip)toast(`${skip} 張重複，未移動`)})))]));
  const one=c=>sheet(el('div',{className:'chips'},btn('編輯',()=>ask('字卡',c.t,v=>{if(D.cards.some(x=>x!==c&&x.r===role&&x.t===v))return toast('字卡已存在');c.t=v;done()})),btn('移動',()=>moveTo(new Set([c.id]))),btn(c.off?'取消屏蔽':'屏蔽',()=>{c.off=!c.off;done()}),btn('刪除',()=>{D.cards=D.cards.filter(x=>x!==c);done()})));
- const draw=()=>list.replaceChildren(...shown().map(c=>btn([picked&&el('b',{},picked.has(c.id)?'●':'○'),el('span',{},c.t),el('small',{className:'meta'},c.g)].filter(Boolean),()=>{if(!picked)return one(c);picked.has(c.id)?picked.delete(c.id):picked.add(c.id);draw()},'item'+(c.off?' off':''))));
+ const draw=()=>{
+  const groupNames=gs.filter(x=>cur==='全部'||x.n===cur).map(x=>x.n);
+  const sections=[];
+  for(const name of groupNames){
+   let all=D.cards.filter(c=>c.r===role&&c.g===name);
+   let matches=all.filter(c=>c.t.includes(q));
+   if(sort==='az')matches=matches.slice().sort((x,y)=>x.t.localeCompare(y.t,'zh'));else matches=matches.slice().reverse();
+   const expanded=expandedCardGroups.has(`${role}::${name}`)||!!q;
+   const visible=expanded?matches:matches.slice(0,20);
+   const header=el('div',{className:'card-group-head'},el('b',{},name),el('small',{className:'meta'},`${all.length} 張字卡`));
+   const body=el('div',{className:'card-group-items'},...visible.map(c=>btn([picked&&el('b',{},picked.has(c.id)?'●':'○'),el('span',{},c.t)].filter(Boolean),()=>{if(!picked)return one(c);picked.has(c.id)?picked.delete(c.id):picked.add(c.id);draw()},'item'+(c.off?' off':''))));
+   const tail=matches.length>20?btn(expanded?'收起其餘字卡':`展開其餘 ${matches.length-20} 張`,()=>{const key=`${role}::${name}`;expanded?expandedCardGroups.delete(key):expandedCardGroups.add(key);draw()}):null;
+   sections.push(el('section',{className:'card-group'},header,body,tail));
+  }
+  list.replaceChildren(...sections);
+ };
  draw();const g=gs.find(x=>x.n===cur),first=(g||gs[0]).n,bulk=fn=>picked.size?fn():toast('尚未選取');
  const tools=picked?[btn('全選',()=>{shown().forEach(c=>picked.add(c.id));draw()}),btn('移動',()=>bulk(()=>moveTo(picked))),btn('屏蔽／恢復',()=>bulk(()=>{D.cards.forEach(c=>{if(picked.has(c.id))c.off=!c.off});done()})),btn('刪除',()=>bulk(()=>{D.cards=D.cards.filter(c=>!picked.has(c.id));picked=null;done()})),btn('完成',()=>{picked=null;render()})]
  :[btn('新增',()=>ask('每行一張，【分組名稱】切換分組','',v=>{toast(`新增 ${addCards(v,first,role)} 張`);render()},true)),btn('批量管理',()=>{picked=new Set();render()}),btn(sort==='new'?'最新':'筆畫／字母',()=>{sort=sort==='new'?'az':'new';render()}),
@@ -123,12 +138,15 @@ function cards(){if(!roles().includes(role))role='me';const gs=groupsOf(role);if
  el('div',{className:'chips'},roles().map(r=>chip(roleName(r),r===role,()=>{role=r;cur='全部';picked=null;render()}))),el('input',{className:'search',placeholder:'搜尋',value:q,oninput:e=>{q=e.target.value;draw()}}),
  el('div',{className:'chips'},['全部',...gs.map(x=>x.n)].map(n=>chip(n,n===cur,()=>{cur=n;picked=null;render()})),btn('＋',()=>ask('分組名稱','',v=>{if(v!=='全部'&&!gs.some(x=>x.n===v))D.groups.push({n:v,off:false,r:role});done()}))),el('div',{className:'chips'},tools),list)]}
 /* 備份：Ditto 原生格式 + Milk V4 相容 */
-const PARTS={s:'設定與外觀',contacts:'聯絡人',msgs:'聊天記錄',sounds:'音效',diary:'日記',milkExtras:'Milk 其他資料'};
+const PARTS={s:'設定與外觀',contacts:'聯絡人',msgs:'聊天記錄',sounds:'音效',diary:'日記',milkExtras:'其他保留資料'};
 function choose(items,label,done){
- const boxes=items.map(([k,t])=>[k,el('input',{type:'checkbox',checked:true}),t]);
- sheet(el('label',{className:'field sw'},'全選',el('input',{type:'checkbox',checked:true,onchange:e=>boxes.forEach(b=>b[1].checked=e.target.checked)})),
- boxes.map(([,i,t])=>el('label',{className:'field sw'},t,i)),
- btn(label,()=>{const k=boxes.filter(b=>b[1].checked).map(b=>b[0]);if(!k.length)return toast('尚未選取');close();done(k)}));
+ // 使用明確的 DOM 節點組裝清單，避免把 label 元素轉成 [object HTMLLabelElement]。
+ const rows=items.map(([key,title])=>{const input=el('input',{type:'checkbox',checked:true});const row=el('label',{className:'field sw'},String(title??key),input);return {key,input,row};});
+ const all=el('input',{type:'checkbox',checked:true});
+ all.onchange=()=>rows.forEach(x=>{x.input.checked=all.checked});
+ rows.forEach(x=>x.input.onchange=()=>{all.checked=rows.every(y=>y.input.checked)});
+ const panel=el('div',{className:'backup-choice'},el('label',{className:'field sw'},'全選',all),...rows.map(x=>x.row),btn(label,()=>{const keys=rows.filter(x=>x.input.checked).map(x=>x.key);if(!keys.length)return toast('尚未選取');close();done(keys)}));
+ sheet(panel);
 }
 const milkPrefix='CHAT_APP_V3_';
 const milkSuffixes=['anniversaries','chatMessages','chatSettings','customEmojis','customIntros','customMoodOptions','customMottos','customPokeGroups','customPokes','customReplies','customReplyGroups','customStatusGroups','customStatuses','envelopeData','moodCalendar','moodTrash','myAvatar','myStickerLibrary','partnerAvatar','stickerLibrary'];
@@ -136,10 +154,15 @@ function milkSessions(b){
  const lf=b.localforage||{}, ids=new Set();
  for(const k of Object.keys(lf)){const m=k.match(/^CHAT_APP_V3_(.+)_(chatSettings|chatMessages|customReplies|moodCalendar)$/);if(m)ids.add(m[1]);}
  const listed=Array.isArray(lf.CHAT_APP_V3_sessionList)?lf.CHAT_APP_V3_sessionList:[];
- return [...ids].map(id=>({id,name:listed.find(x=>x.id===id)?.name||lf[`${milkPrefix}${id}_chatSettings`]?.partnerName||id,
- settings:lf[`${milkPrefix}${id}_chatSettings`]||{},messages:lf[`${milkPrefix}${id}_chatMessages`]||[],
- replies:lf[`${milkPrefix}${id}_customReplies`]||[],groups:lf[`${milkPrefix}${id}_customReplyGroups`]||[],
- diary:lf[`${milkPrefix}${id}_moodCalendar`]||{},hasDiary:Object.hasOwn(lf,`${milkPrefix}${id}_moodCalendar`)}));
+ return [...ids].map(id=>{const settings=lf[`${milkPrefix}${id}_chatSettings`]||{};const listedName=listed.find(x=>x.id===id)?.name;
+  // partnerName 才是夢角名稱；sessionList.name 可能只是日期或會話標籤。
+  const partner=String(settings.partnerName||settings.partner_name||settings.characterName||'').trim();
+  const session=String(listedName||'').trim();
+  const name=partner||session||'未命名夢角';
+  return {id,name,settings,messages:lf[`${milkPrefix}${id}_chatMessages`]||[],
+   replies:lf[`${milkPrefix}${id}_customReplies`]||[],groups:lf[`${milkPrefix}${id}_customReplyGroups`]||[],
+   diary:lf[`${milkPrefix}${id}_moodCalendar`]||{},hasDiary:Object.hasOwn(lf,`${milkPrefix}${id}_moodCalendar`)};
+ });
 }
 const makeId=s=>'milk_'+String(s).replace(/[^a-zA-Z0-9_-]/g,'_');
 function ensureContact(name,id){
@@ -150,12 +173,12 @@ function ensureContact(name,id){
 }
 function milkItems(b){
  const ss=milkSessions(b),out=[];
- out.push(['milk:contacts','Milk 聯絡人／夢角']);
+ out.push(['milk:contacts','角色與聯絡人']);
  for(const s of ss){out.push([`milk:chat:${s.id}`,`聊天記錄｜${s.name}（${s.messages.length} 則）`]);
   out.push([`milk:cards:${s.id}`,`字卡庫｜${s.name}（${s.replies.length} 張）`]);
   if(s.hasDiary)out.push([`milk:diary:${s.id}`,`日記｜${s.name}`]);
  }
- out.push(['milk:extras','Milk 其他資料（表情包、狀態、信件、紀念日、外觀及媒體）']);
+ out.push(['milk:extras','其他保留資料（表情包、狀態、信件、紀念日、外觀及媒體）']);
  return {ss,out};
 }
 function importMilk(b){
@@ -168,8 +191,20 @@ function importMilk(b){
    const cid=mapping[s.id];if(!cid)continue;
    if(keys.includes(`milk:chat:${s.id}`)){
     D.msgs=D.msgs.filter(m=>m.c!==cid);
-    for(const m of s.messages){const mine=m.sender===s.settings.myName||m.sender==='me'||m.sender==='我';
-     D.msgs.push({id:m.id||Date.now()+Math.random(),at:Date.parse(m.timestamp)||Number(m.timestamp)||Date.now(),c:cid,who:mine?'me':'ta',text:String(m.text??''),read:m.status==='read',q:m.replyTo||undefined,milkType:m.type||'normal',milkNote:m.note??null,favorited:!!m.favorited});}
+    for(const m of s.messages){
+     const sender=String(m.sender??m.from??m.role??m.senderType??'').trim().toLowerCase();
+     const myNames=[s.settings.myName,s.settings.userName,s.settings.my_name,'我','me','user','self','human','owner'].filter(Boolean).map(x=>String(x).trim().toLowerCase());
+     const taNames=[s.settings.partnerName,s.settings.characterName,s.settings.partner_name,'夢角','assistant','character','partner','bot'].filter(Boolean).map(x=>String(x).trim().toLowerCase());
+     let mine=!!(m.isUser===true||m.fromUser===true||m.isSelf===true||m.owner===true)||myNames.includes(sender);
+     if(!mine&&taNames.includes(sender))mine=false;
+     if(!sender&&typeof m.isUser==='boolean')mine=m.isUser;
+     // 有些備份以 senderType/role 存放 user/assistant，亦支援數值型別的顯式旗標。
+     if(['user','me','self','human','owner'].includes(sender))mine=true;
+     if(['assistant','character','partner','bot','dreamcharacter','dream_character'].includes(sender))mine=false;
+     const rawTime=m.timestamp??m.time??m.createdAt??m.at;
+     const parsed=typeof rawTime==='number'?(rawTime<1e12?rawTime*1000:rawTime):Date.parse(rawTime||'');
+     D.msgs.push({id:m.id||Date.now()+Math.random(),at:Number.isFinite(parsed)&&parsed?parsed:Date.now(),c:cid,who:mine?'me':'ta',text:String(m.text??m.content??m.message??''),read:m.status==='read'||m.read===true,q:m.replyTo||m.reply_to||undefined,milkType:m.type||'normal',milkNote:m.note??null,favorited:!!m.favorited});
+    }
    }
    if(keys.includes(`milk:cards:${s.id}`)){
     D.cards=D.cards.filter(c=>c.r!==cid);D.groups=D.groups.filter(g=>g.r!==cid);
@@ -183,7 +218,7 @@ function importMilk(b){
   }
   if(keys.includes('milk:extras')){D.milkArchive.base=b;D.milkArchive.importedAt=Date.now();}
   if(keys.includes('milk:contacts'))D.milkArchive.sessionNames=ss.map(s=>({id:s.id,name:s.name,contactId:mapping[s.id]||makeId(s.id)}));
-  await save(...Object.keys(DEF));toast('Milk 備份匯入完成');location.reload();
+  await save(...Object.keys(DEF));toast('備份匯入完成');location.reload();
  });
 }
 function importData(){

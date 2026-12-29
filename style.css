@@ -45,3 +45,9 @@ svg.solid{fill:currentColor;stroke:none;width:32px;height:32px}
 .one{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.85em}
 .room>.side{flex:none;display:grid;justify-items:end;gap:6px}.side em{font-style:normal;font-size:.75em;background:var(--fg);color:var(--bg);border-radius:12px;padding:1px 9px}
 input,textarea,select{font-size:max(16px,1em)}
+.card-group{margin:0 0 14px;padding:10px 12px;border:1px solid var(--line,rgba(255,255,255,.12));border-radius:14px}
+.card-group-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:3px 2px 9px}
+.card-group-items{display:flex;flex-direction:column;gap:6px}
+.card-group>button{margin-top:9px;width:100%;text-align:center}
+.backup-choice{display:flex;flex-direction:column;gap:8px;max-height:72vh;overflow:auto;width:100%}
+.backup-choice .field{margin:0}
