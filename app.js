@@ -1,5 +1,5 @@
 'use strict';
-const DEF={s:{min:2,max:8,auto:false,aMin:10,aMax:60,seen:false,seenP:30,quote:true,quoteP:20,join:false,notify:false,sound:true,rand:false,group:false,theme:'auto',showName:true,showAv:true,time:true,read:true,readText:'已讀',typing:'夢角正在輸入…',size:13,font:'',fontUrl:'',css:'',cssUrl:'',palette:'霧砂',cur:'',me:'我',ta:'夢角',meAv:'',taAv:'',bg:''},cards:[],groups:[],msgs:[],members:[],contacts:[],sounds:[],meta:{next:0,due:0}};
+const DEF={s:{min:2,max:8,auto:false,aMin:10,aMax:60,seen:false,seenP:30,quote:true,quoteP:20,join:false,notify:false,sound:true,rand:false,group:false,theme:'auto',showName:true,showAv:true,time:true,read:true,readText:'已讀',typing:'夢角正在輸入…',size:13,font:'',fontUrl:'',css:'',cssUrl:'',palette:'霧砂',cur:'',me:'我',ta:'夢角',meAv:'',taAv:'',bg:''},cards:[],groups:[],msgs:[],members:[],contacts:[],sounds:[],meta:{next:0,due:0},milkArchive:{}};
 /* 每組：背景,卡片,文字,我的泡,我的字,對方泡,對方字 */
 const PAL={霧砂:['d9d9dc e8e8ea 20282a 646060 ffffff a89789 20282a','20282a 2d3639 dadadc a89789 20282a 646060 ffffff'],
 霧砂二:['8d909b d9d9dc 171d1f 20282a ffffff d9d9dc 20282a','646060 767272 f2f2f2 8d909b 171d1f 20282a ffffff'],
@@ -101,25 +101,125 @@ function cards(){if(!roles().includes(role))role='me';const gs=groupsOf(role);if
  return [head('字卡庫',btn('回覆設定',()=>{view='reply';render()})),el('div',{className:'scroll'},
  el('div',{className:'chips'},roles().map(r=>chip(roleName(r),r===role,()=>{role=r;cur='全部';picked=null;render()}))),el('input',{className:'search',placeholder:'搜尋',value:q,oninput:e=>{q=e.target.value;draw()}}),
  el('div',{className:'chips'},['全部',...gs.map(x=>x.n)].map(n=>chip(n,n===cur,()=>{cur=n;picked=null;render()})),btn('＋',()=>ask('分組名稱','',v=>{if(v!=='全部'&&!gs.some(x=>x.n===v))D.groups.push({n:v,off:false,r:role});done()}))),el('div',{className:'chips'},tools),list)]}
-/* 備份 */
-const PARTS={s:'設定與外觀',contacts:'聯絡人',msgs:'聊天記錄',sounds:'音效'};
-function choose(items,label,done){const boxes=items.map(([k,t])=>[k,el('input',{type:'checkbox',checked:true}),t]);
- sheet(el('label',{className:'field sw'},'全選',el('input',{type:'checkbox',checked:true,onchange:e=>boxes.forEach(b=>b[1].checked=e.target.checked)})),boxes.map(([,i,t])=>el('label',{className:'field sw'},t,i)),
- btn(label,()=>{const k=boxes.filter(b=>b[1].checked).map(b=>b[0]);if(!k.length)return toast('尚未選取');close();done(k)}))}
-const exportData=()=>choose([...Object.entries(PARTS),...roles().map(r=>['lib:'+r,roleName(r)+'的字卡庫'])],'匯出',keys=>{const out={app:'ditto-own',v:2,contacts:D.contacts,has:keys,libs:{}};
- for(const k of keys){if(k.startsWith('lib:')){const r=k.slice(4);out.libs[r]={name:roleName(r),groups:D.groups.filter(g=>g.r===r),cards:D.cards.filter(c=>c.r===r)}}else if(k!=='contacts')out[k]=D[k]}
- download('ditto-backup.json',JSON.stringify(out))});
-const importData=()=>file('.json',async t=>{try{const b=JSON.parse(t);if(b.app!=='ditto-own')throw 0;
- if(b.v===1){if(!confirm('舊版備份會覆蓋全部資料，繼續？'))return;await tx('readwrite',o=>{let r;for(const k in DEF)r=o.put(b.data[k]??structuredClone(DEF[k]),k);return r});return location.reload()}
- if(b.v!==2||!Array.isArray(b.has))throw 0;
- choose(b.has.map(k=>[k,PARTS[k]||b.libs[k.slice(4)].name+'的字卡庫']),'匯入並覆蓋所選',async keys=>{const map={me:'me',group:'group'};
-  const link=id=>{if(map[id])return map[id];const c=b.contacts.find(x=>x.id===id);if(!c)return id;const own=who(id)||D.contacts.find(x=>x.name===c.name);if(!own)D.contacts.push(c);return map[id]=own?own.id:id};
-  if(keys.includes('contacts'))b.contacts.forEach(c=>{const id=link(c.id);Object.assign(who(id),c,{id})});
-  if(keys.includes('s'))D.s={...DEF.s,...b.s,cur:link(b.s.cur)};
-  if(keys.includes('sounds'))D.sounds=b.sounds;
-  if(keys.includes('msgs'))D.msgs=b.msgs.map(m=>({...m,c:link(m.c),by:m.by&&link(m.by)}));
-  for(const k of keys.filter(k=>k.startsWith('lib:'))){const lib=b.libs[k.slice(4)],r=link(k.slice(4));D.groups=D.groups.filter(g=>g.r!==r).concat(lib.groups.map(g=>({...g,r})));D.cards=D.cards.filter(c=>c.r!==r).concat(lib.cards.map(c=>({...c,r})))}
-  D.meta.due=0;await save(...Object.keys(DEF));location.reload()})}catch{toast('匯入失敗，檔案格式不符')}},true);
+/* 備份：Ditto 原生格式 + Milk V4 相容 */
+const PARTS={s:'設定與外觀',contacts:'聯絡人',msgs:'聊天記錄',sounds:'音效',diary:'日記',milkExtras:'Milk 其他資料'};
+function choose(items,label,done){
+ const boxes=items.map(([k,t])=>[k,el('input',{type:'checkbox',checked:true}),t]);
+ sheet(el('label',{className:'field sw'},'全選',el('input',{type:'checkbox',checked:true,onchange:e=>boxes.forEach(b=>b[1].checked=e.target.checked)})),
+ boxes.map(([,i,t])=>el('label',{className:'field sw'},t,i)),
+ btn(label,()=>{const k=boxes.filter(b=>b[1].checked).map(b=>b[0]);if(!k.length)return toast('尚未選取');close();done(k)}));
+}
+const milkPrefix='CHAT_APP_V3_';
+const milkSuffixes=['anniversaries','chatMessages','chatSettings','customEmojis','customIntros','customMoodOptions','customMottos','customPokeGroups','customPokes','customReplies','customReplyGroups','customStatusGroups','customStatuses','envelopeData','moodCalendar','moodTrash','myAvatar','myStickerLibrary','partnerAvatar','stickerLibrary'];
+function milkSessions(b){
+ const lf=b.localforage||{}, ids=new Set();
+ for(const k of Object.keys(lf)){const m=k.match(/^CHAT_APP_V3_(.+)_(chatSettings|chatMessages|customReplies|moodCalendar)$/);if(m)ids.add(m[1]);}
+ const listed=Array.isArray(lf.CHAT_APP_V3_sessionList)?lf.CHAT_APP_V3_sessionList:[];
+ return [...ids].map(id=>({id,name:listed.find(x=>x.id===id)?.name||lf[`${milkPrefix}${id}_chatSettings`]?.partnerName||id,
+ settings:lf[`${milkPrefix}${id}_chatSettings`]||{},messages:lf[`${milkPrefix}${id}_chatMessages`]||[],
+ replies:lf[`${milkPrefix}${id}_customReplies`]||[],groups:lf[`${milkPrefix}${id}_customReplyGroups`]||[],
+ diary:lf[`${milkPrefix}${id}_moodCalendar`]||{},hasDiary:Object.hasOwn(lf,`${milkPrefix}${id}_moodCalendar`)}));
+}
+const makeId=s=>'milk_'+String(s).replace(/[^a-zA-Z0-9_-]/g,'_');
+function ensureContact(name,id){
+ let c=D.contacts.find(x=>x.id===id)||D.contacts.find(x=>x.name===name);
+ if(!c){c={id,name:name||'Milk 夢角',ok:true};D.contacts.push(c)}
+ else {c.name=name||c.name;c.ok=true}
+ return c.id;
+}
+function milkItems(b){
+ const ss=milkSessions(b),out=[];
+ out.push(['milk:contacts','Milk 聯絡人／夢角']);
+ for(const s of ss){out.push([`milk:chat:${s.id}`,`聊天記錄｜${s.name}（${s.messages.length} 則）`]);
+  out.push([`milk:cards:${s.id}`,`字卡庫｜${s.name}（${s.replies.length} 張）`]);
+  if(s.hasDiary)out.push([`milk:diary:${s.id}`,`日記｜${s.name}`]);
+ }
+ out.push(['milk:extras','Milk 其他資料（表情包、狀態、信件、紀念日、外觀及媒體）']);
+ return {ss,out};
+}
+function importMilk(b){
+ const {ss,out}=milkItems(b);
+ choose(out,'匯入所選資料',async keys=>{
+  const mapping={};
+  for(const s of ss)if(keys.some(k=>k.endsWith(':'+s.id)))mapping[s.id]=ensureContact(s.name,makeId(s.id));
+  if(keys.includes('milk:contacts'))for(const s of ss)mapping[s.id]=ensureContact(s.name,makeId(s.id));
+  for(const s of ss){
+   const cid=mapping[s.id];if(!cid)continue;
+   if(keys.includes(`milk:chat:${s.id}`)){
+    D.msgs=D.msgs.filter(m=>m.c!==cid);
+    for(const m of s.messages){const mine=m.sender===s.settings.myName||m.sender==='me'||m.sender==='我';
+     D.msgs.push({id:m.id||Date.now()+Math.random(),at:Date.parse(m.timestamp)||Number(m.timestamp)||Date.now(),c:cid,who:mine?'me':'ta',text:String(m.text??''),read:m.status==='read',q:m.replyTo||undefined,milkType:m.type||'normal',milkNote:m.note??null,favorited:!!m.favorited});}
+   }
+   if(keys.includes(`milk:cards:${s.id}`)){
+    D.cards=D.cards.filter(c=>c.r!==cid);D.groups=D.groups.filter(g=>g.r!==cid);
+    const groups=Array.isArray(s.groups)?s.groups:[];
+    const assigned=new Map();for(const g of groups)for(const item of (g.items||[]))assigned.set(String(item),g.name||'預設');
+    const names=[...new Set([...groups.map(g=>g.name||'預設'),...s.replies.map(x=>assigned.get(String(x))||'預設')])];
+    for(const n of names)D.groups.push({n,off:!!groups.find(g=>(g.name||'預設')===n)?.disabled,r:cid});
+    for(const t of s.replies){const value=typeof t==='string'?t:String(t?.text??t?.content??'');if(value)D.cards.push({id:Date.now()+Math.random(),t:value,g:assigned.get(String(t))||'預設',r:cid,off:false});}
+   }
+   if(keys.includes(`milk:diary:${s.id}`)){D.milkArchive.diaries ||= {};D.milkArchive.diaries[s.id]=b.localforage[`${milkPrefix}${s.id}_moodCalendar`]||{};}
+  }
+  if(keys.includes('milk:extras')){D.milkArchive.base=b;D.milkArchive.importedAt=Date.now();}
+  if(keys.includes('milk:contacts'))D.milkArchive.sessionNames=ss.map(s=>({id:s.id,name:s.name,contactId:mapping[s.id]||makeId(s.id)}));
+  await save(...Object.keys(DEF));toast('Milk 備份匯入完成');location.reload();
+ });
+}
+function importData(){
+ file('.json',async t=>{try{const b=JSON.parse(t);
+  if(b.type==='chatapp-backup-v4'&&b.formatVersion===4){importMilk(b);return}
+  if(b.app!=='ditto-own'||![1,2,3].includes(b.v))throw Error('不支援的備份格式');
+  if(b.v===1){if(!b.data||typeof b.data!=='object')throw Error('備份內容不完整');if(!confirm('舊版備份將覆蓋對應資料，繼續？'))return;for(const k of Object.keys(DEF))if(k in b.data)D[k]=b.data[k];await save(...Object.keys(DEF));location.reload();return}
+  const libs=b.libs||{},items=(b.has||[]).map(k=>[k,k.startsWith('lib:')?(libs[k.slice(4)]?.name||'字卡庫')+'｜字卡庫':PARTS[k]||k]);
+  if(!items.length)throw Error('備份沒有可匯入的類別');
+  choose(items,'匯入所選資料',async keys=>{
+   if(keys.includes('contacts'))D.contacts=Array.isArray(b.contacts)?b.contacts:[];
+   if(keys.includes('s')&&b.s)D.s={...DEF.s,...b.s};
+   if(keys.includes('sounds'))D.sounds=Array.isArray(b.sounds)?b.sounds:[];
+   if(keys.includes('msgs'))D.msgs=Array.isArray(b.msgs)?b.msgs:[];
+   if(keys.includes('diary'))D.milkArchive=b.milkArchive||D.milkArchive;
+   for(const k of keys.filter(x=>x.startsWith('lib:'))){const lib=libs[k.slice(4)];if(!lib)continue;const r=k.slice(4);D.groups=D.groups.filter(g=>g.r!==r).concat((lib.groups||[]).map(g=>({...g,r})));D.cards=D.cards.filter(c=>c.r!==r).concat((lib.cards||[]).map(c=>({...c,r})));}
+   await save(...Object.keys(DEF));toast('匯入完成');location.reload();
+  });
+ }catch(e){toast('匯入失敗：'+(e?.message||'檔案格式或內容不正確'))}},true);
+}
+function exportDitto(){
+ const items=[...Object.entries(PARTS).filter(([k])=>k!=='milkExtras'),...roles().map(r=>['lib:'+r,roleName(r)+'｜字卡庫'])];
+ choose(items,'匯出 Ditto 備份',keys=>{const out={app:'ditto-own',v:3,createdAt:new Date().toISOString(),has:keys,libs:{}};
+  for(const k of keys){if(k.startsWith('lib:')){const r=k.slice(4);out.libs[r]={name:roleName(r),groups:D.groups.filter(g=>g.r===r),cards:D.cards.filter(c=>c.r===r)}}
+   else if(k==='diary')out.milkArchive=D.milkArchive||{};
+   else out[k]=D[k];}
+  download('ditto-backup.json',JSON.stringify(out));
+ });
+}
+function exportMilk(){
+ const items=[];const contacts=friends();
+ for(const c of contacts){items.push([`chat:${c.id}`,`聊天記錄｜${c.name}`],[`cards:${c.id}`,`字卡庫｜${c.name}`],[`diary:${c.id}`,`日記｜${c.name}`]);}
+ items.push(['settings','設定與外觀'],['extras','其他資料（表情包、信件、紀念日、媒體）']);
+ choose(items,'匯出 Milk 相容備份',keys=>{
+  const base=D.milkArchive?.base?structuredClone(D.milkArchive.base):{type:'chatapp-backup-v4',formatVersion:4,appName:'ChatApp',timestamp:new Date().toISOString(),sessionId:'',appPrefix:milkPrefix,modules:{inclCustom:true,inclDg:true,inclAnn:true,inclMsgs:true,inclThemes:true,inclStickers:true,inclSet:true},mediaStore:{},localforage:{},localStorage:{}};
+  const lf=base.localforage||(base.localforage={}), archivedLf=D.milkArchive?.base?.localforage||{};
+  const oldNames=D.milkArchive?.sessionNames||[];
+  const oldIds=[...new Set([...(lf.CHAT_APP_V3_sessionList||[]).map(x=>x.id),...oldNames.map(x=>x.id)])];
+  for(const sid of oldIds)for(const suffix of milkSuffixes)delete lf[`${milkPrefix}${sid}_${suffix}`];
+  let sessions=[];
+  for(const c of contacts){const selected=keys.some(k=>k.endsWith(':'+c.id));if(!selected)continue;
+   const old=oldNames.find(x=>x.contactId===c.id);
+   const sid=old?.id||c.id.replace(/[^a-zA-Z0-9_-]/g,'_');sessions.push({id:sid,name:c.name,createdAt:Date.now()});
+   const put=(suffix,val)=>lf[`${milkPrefix}${sid}_${suffix}`]=val;
+   if(keys.includes(`chat:${c.id}`))put('chatMessages',D.msgs.filter(m=>m.c===c.id).map(m=>({id:m.id,sender:m.who==='me'?(D.s.me||'我'):c.name,text:m.text,timestamp:new Date(m.at).toISOString(),status:m.read?'read':'sent',favorited:!!m.favorited,type:m.milkType||'normal',note:m.milkNote??null,replyTo:m.q||null})));
+   if(keys.includes(`cards:${c.id}`)){const gs=D.groups.filter(g=>g.r===c.id),cs=D.cards.filter(x=>x.r===c.id);put('customReplies',cs.map(x=>x.t));put('customReplyGroups',gs.map(g=>({id:Date.now()+Math.random(),name:g.n,color:'#777777',disabled:!!g.off,items:cs.filter(x=>x.g===g.n).map(x=>x.t)})));}
+   if(keys.includes(`diary:${c.id}`))put('moodCalendar',D.milkArchive?.diaries?.[old?.id||sid]||{});
+   if(keys.includes('settings'))put('chatSettings',{partnerName:c.name,myName:D.s.me||'我',isDarkMode:D.s.theme==='dark',soundEnabled:D.s.sound!==false,replyEnabled:true,fontSize:D.s.size||13});
+   if(keys.includes('extras'))for(const suffix of milkSuffixes.filter(x=>!['chatMessages','chatSettings','customReplies','customReplyGroups','moodCalendar'].includes(x))){const val=archivedLf[`${milkPrefix}${sid}_${suffix}`];if(val!==undefined)put(suffix,val);}
+   if(keys.includes('settings')){const media=(data,key)=>{if(!data)return null;const ref='ditto_'+sid+'_'+key;base.mediaStore[ref]=data;return {__mRef:ref};};if(D.s.meAv)put('myAvatar',media(D.s.meAv,'my'));if(c.av)put('partnerAvatar',media(c.av,'partner'));}
+  }
+  lf.CHAT_APP_V3_sessionList=sessions;lf.CHAT_APP_V3_lastSessionId=sessions[0]?.id||'';
+  base.type='chatapp-backup-v4';base.formatVersion=4;base.appName='ChatApp';base.timestamp=new Date().toISOString();base.appPrefix=milkPrefix;base.sessionId=sessions[0]?.id||'';
+  base.modules={inclCustom:keys.some(k=>k.startsWith('cards:')),inclDg:keys.some(k=>k.startsWith('diary:')),inclAnn:!!keys.includes('extras'),inclMsgs:keys.some(k=>k.startsWith('chat:')),inclThemes:!!keys.includes('settings'),inclStickers:!!keys.includes('extras'),inclSet:!!keys.includes('settings')};
+  download('ditto-milk-compatible-v4.json',JSON.stringify(base));
+ });
+}
 /* 設定 */
 function set(k,v){D.s[k]=v;save('s');if(['auto','aMin','aMax'].includes(k))plan();theme()}
 const sw=(k,t)=>el('label',{className:'field sw'},t,el('input',{type:'checkbox',checked:D.s[k],onchange:async e=>{const on=e.target.checked;if(k==='notify'&&on&&(!window.Notification||await Notification.requestPermission()!=='granted')){e.target.checked=false;return toast('系統未允許通知（iPhone 需先加到主畫面）')}set(k,on)}}));
@@ -130,7 +230,7 @@ const pages={
  reply:['回覆',()=>[pair(fld('min','最短延遲（秒）','number'),fld('max','最長延遲（秒）','number')),sw('auto','主動發訊息'),pair(fld('aMin','最短間隔（分）','number'),fld('aMax','最長間隔（分）','number')),pair(sw('seen','已讀不回'),fld('seenP','機率 %','number')),pair(sw('quote','引用回覆'),fld('quoteP','機率 %','number')),pair(sw('join','連句'),sw('notify','通知'))]],
  look:['外觀設定',()=>[el('div',{className:'chips'},Object.keys(PAL).map(n=>btn(n,()=>{set('palette',n);render()},'chip'+(D.s.palette===n?' on':''))),btn('音效設定',()=>{view='sound';render()})),el('label',{className:'field'},'主題',el('select',{onchange:e=>set('theme',e.target.value)},[['auto','跟隨系統'],['light','日'],['dark','夜']].map(([v,t])=>el('option',{value:v,selected:D.s.theme===v},t)))),pair(sw('showName','名稱'),sw('showAv','頭像'),sw('time','點擊看時間'),sw('read','已讀')),fld('me','我的名稱'),pic('meAv','我的頭像'),pic('bg','聊天背景'),pair(fld('readText','已讀文字'),fld('typing','輸入中文字')),pair(fld('size','字體大小','number'),fld('font','字體名稱')),fld('fontUrl','字體檔案網址'),fld('css','自訂 CSS（氣泡用 .bubble、.me .bubble）','area'),fld('cssUrl','CSS 網址')]],
  sound:['音效',()=>[pair(sw('sound','音效'),sw('rand','隨機播放')),D.sounds.map(x=>el('div',{className:'item'+(x.on?'':' off')},el('span',{},x.name),btn('試聽',()=>new Audio(x.src).play()),btn(x.on?'停用':'啟用',()=>{x.on=!x.on;save('sounds');render()}),btn('刪除',()=>{D.sounds=D.sounds.filter(y=>y!==x);save('sounds');render()}))),btn('上傳音效',()=>file('audio/*',(src,name)=>{D.sounds.push({src,name,on:true});save('sounds');render()}))]],
- data:['資料',()=>[el('div',{className:'chips'},btn('匯出',exportData),btn('匯入',importData),
+ data:['資料',()=>[el('div',{className:'chips'},btn('匯出 Ditto',exportDitto),btn('匯出 Milk 相容',exportMilk),btn('匯入 JSON',importData),
  btn('清空聊天',()=>{if(confirm('刪除所有訊息？')){D.msgs=[];D.meta.due=0;save('msgs','meta');toast('已刪除')}}),btn('重置全部',async()=>{if(confirm('所有資料將永久刪除')){await tx('readwrite',o=>o.clear());location.reload()}}))]]};
 function theme(){const s=D.s,r=document.documentElement;r.classList.toggle('dark',s.theme==='dark'||s.theme==='auto'&&matchMedia('(prefers-color-scheme:dark)').matches);r.style.setProperty('--size',(s.size||13)+'px');
  let css=s.cssUrl?`@import url(${JSON.stringify(s.cssUrl)});\n`:'';const c=(PAL[s.palette]||PAL.霧砂)[r.classList.contains('dark')?1:0].split(' ');
