@@ -1,5 +1,5 @@
 'use strict';
-const DEF={s:{min:2,max:8,auto:false,aMin:10,aMax:60,seen:false,seenP:30,quote:true,quoteP:20,join:false,notify:false,sound:true,rand:false,group:false,theme:'auto',showName:true,showAv:true,time:true,read:true,readText:'已讀',typing:'夢角正在輸入…',size:13,font:'',fontUrl:'',css:'',cssUrl:'',palette:'霧砂',cur:'',me:'我',ta:'夢角',meAv:'',taAv:'',bg:''},cards:[],groups:[],msgs:[],members:[],contacts:[],sounds:[],meta:{next:0,due:0},milkArchive:{}};
+const DEF={s:{min:2,max:8,auto:false,aMin:10,aMax:60,seen:false,seenP:30,quote:true,quoteP:20,join:false,notify:false,keepAlive:false,sound:true,rand:false,group:false,theme:'auto',showName:true,showAv:true,time:true,read:true,readText:'已讀',typing:'夢角正在輸入…',size:13,font:'',fontUrl:'',css:'',cssUrl:'',palette:'霧砂',cur:'',me:'我',ta:'夢角',meAv:'',taAv:'',bg:''},cards:[],groups:[],msgs:[],members:[],contacts:[],sounds:[],meta:{next:0,due:0},milkArchive:{}};
 /* 每組：背景,卡片,文字,我的泡,我的字,對方泡,對方字 */
 const PAL={霧砂:['d9d9dc e8e8ea 20282a 646060 ffffff a89789 20282a','20282a 2d3639 dadadc a89789 20282a 646060 ffffff'],
 霧砂二:['8d909b d9d9dc 171d1f 20282a ffffff d9d9dc 20282a','646060 767272 f2f2f2 8d909b 171d1f 20282a ffffff'],
@@ -86,6 +86,27 @@ function book(){const req=D.contacts.filter(c=>c.hi!==undefined);
  return [head('通訊錄'),el('div',{className:'scroll'},btn('新增聯絡人',addForm),req.length?el('h3',{},'新的朋友'):'',req.slice().reverse().map(c=>el('div',{className:'item'},el('span',{},el('b',{},c.name),el('small',{className:'meta'},c.hi)),el('small',{className:'meta'},c.ok?'已通過':'待通過'))),
  el('h3',{},'聯繫人'),friends().map(c=>person(c,()=>edit(c),c.group?'群聊成員':'')))]}
 /* 字卡庫 */
+
+function parseCardFile(raw,name){
+ const ext=(name||'').toLowerCase();
+ if(ext.endsWith('.txt')){let group='未分組',out=[];for(const line of String(raw).split(/\r?\n/)){const s=line.trim();if(!s)continue;const m=s.match(/^(?:【(.+?)】|\[(.+?)\]|#\s*(.+))$/);if(m){group=(m[1]||m[2]||m[3]).trim()||'未分組';continue}out.push({t:s,g:group})}return out}
+ const b=JSON.parse(raw);let out=[];
+ const add=(v,g)=>{if(typeof v==='string'&&v.trim())out.push({t:v.trim(),g:g||'未分組'});else if(v&&typeof v==='object'){const t=v.t??v.text??v.content??v.reply??v.value;if(typeof t==='string'&&t.trim())out.push({t:t.trim(),g:v.g??v.group??v.groupName??g??'未分組'})}};
+ const groups=Array.isArray(b)?null:(b.groups||b.cardGroups||b.customReplyGroups);
+ if(Array.isArray(groups)){for(const x of groups){const gn=x.name||x.n||x.title||'未分組';for(const c of (x.items||x.cards||x.replies||[]))add(c,gn)}}
+ const cards=Array.isArray(b)?b:(b.cards||b.replies||b.customReplies||b.items||b.data?.cards||b.data?.replies);
+ if(Array.isArray(cards))cards.forEach(x=>add(x,x?.group||x?.g||'未分組'));
+ if(!out.length&&b&&typeof b==='object'&&!Array.isArray(b)){for(const [gn,items] of Object.entries(b)){if(Array.isArray(items))items.forEach(x=>add(x,gn))}}
+ if(!out.length)throw Error('找不到可辨認的字卡內容或分組');return out;
+}
+function importCardsFile(r,defaultGroup){
+ file('.json,.txt,application/json,text/plain', (raw,name)=>{
+  let items;try{items=parseCardFile(raw,name)}catch(e){return toast('文件無法識別：'+e.message)}
+  sheet(el('h3',{},`識別到 ${items.length} 張字卡`),el('p',{className:'meta'},`共 ${new Set(items.map(x=>x.g)).size} 個分組。選擇導入方式：`),
+   btn('添加｜保留原有字卡',()=>{close();let n=0;for(const x of items){if(!D.cards.some(c=>c.r===r&&c.t===x.t)){if(!D.groups.some(g=>g.r===r&&g.n===x.g))D.groups.push({n:x.g,off:false,r});D.cards.push({id:Date.now()+Math.random(),t:x.t,g:x.g,r,off:false});n++}}save('cards','groups');toast(`新增 ${n} 張字卡`);render()}),
+   btn('覆蓋｜取代目前字卡庫',()=>{sheet(el('p',{},'確定覆蓋此角色的全部字卡與分組？此操作無法自動復原。'),btn('確認覆蓋',()=>{D.cards=D.cards.filter(c=>c.r!==r);D.groups=D.groups.filter(g=>g.r!==r);for(const x of items){if(!D.groups.some(g=>g.r===r&&g.n===x.g))D.groups.push({n:x.g,off:false,r});D.cards.push({id:Date.now()+Math.random(),t:x.t,g:x.g,r,off:false})}save('cards','groups');close();toast(`已覆蓋為 ${items.length} 張字卡`);render()}),btn('取消',close))}));
+ },true);
+}
 function cards(){if(!roles().includes(role))role='me';const gs=groupsOf(role);if(cur!=='全部'&&!gs.some(x=>x.n===cur))cur='全部';
  const list=el('div'),shown=()=>{const a=D.cards.filter(c=>c.r===role&&(cur==='全部'||c.g===cur)&&c.t.includes(q));return sort==='az'?a.sort((x,y)=>x.t.localeCompare(y.t,'zh')):a.reverse()};
  const done=()=>{save('cards','groups');close();render()};
@@ -95,7 +116,7 @@ function cards(){if(!roles().includes(role))role='me';const gs=groupsOf(role);if
  draw();const g=gs.find(x=>x.n===cur),first=(g||gs[0]).n,bulk=fn=>picked.size?fn():toast('尚未選取');
  const tools=picked?[btn('全選',()=>{shown().forEach(c=>picked.add(c.id));draw()}),btn('移動',()=>bulk(()=>moveTo(picked))),btn('屏蔽／恢復',()=>bulk(()=>{D.cards.forEach(c=>{if(picked.has(c.id))c.off=!c.off});done()})),btn('刪除',()=>bulk(()=>{D.cards=D.cards.filter(c=>!picked.has(c.id));picked=null;done()})),btn('完成',()=>{picked=null;render()})]
  :[btn('新增',()=>ask('每行一張，【分組名稱】切換分組','',v=>{toast(`新增 ${addCards(v,first,role)} 張`);render()},true)),btn('批量管理',()=>{picked=new Set();render()}),btn(sort==='new'?'最新':'筆畫／字母',()=>{sort=sort==='new'?'az':'new';render()}),
- btn('匯入',()=>file('.txt',t=>{toast(`匯入 ${addCards(t,first,role)} 張`);render()},true)),btn('匯出',()=>download(`${roleName(role)}-字卡庫.txt`,gs.map(x=>`【${x.n}】\n`+D.cards.filter(c=>c.r===role&&c.g===x.n).map(c=>c.t).join('\n')).join('\n'))),
+ btn('從文件導入',()=>importCardsFile(role,first)),btn('匯出',()=>download(`${roleName(role)}-字卡庫.txt`,gs.map(x=>`【${x.n}】\n`+D.cards.filter(c=>c.r===role&&c.g===x.n).map(c=>c.t).join('\n')).join('\n'))),
  g&&btn(g.off?'恢復分組':'屏蔽分組',()=>{g.off=!g.off;done()}),g&&gs.length>1&&btn('刪除分組',()=>{if(confirm('連同字卡一起刪除？')){D.groups=D.groups.filter(x=>x!==g);D.cards=D.cards.filter(c=>c.r!==role||c.g!==g.n);done()}})].filter(Boolean);
  const chip=(t,on,fn)=>btn(t,fn,'chip'+(on?' on':''));
  return [head('字卡庫',btn('回覆設定',()=>{view='reply';render()})),el('div',{className:'scroll'},
@@ -166,31 +187,30 @@ function importMilk(b){
  });
 }
 function importData(){
- file('.json',async t=>{try{const b=JSON.parse(t);
+ file('.json,application/json',async t=>{try{const b=JSON.parse(t);
   if(b.type==='chatapp-backup-v4'&&b.formatVersion===4){importMilk(b);return}
-  if(b.app!=='ditto-own'||![1,2,3].includes(b.v))throw Error('不支援的備份格式');
-  if(b.v===1){if(!b.data||typeof b.data!=='object')throw Error('備份內容不完整');if(!confirm('舊版備份將覆蓋對應資料，繼續？'))return;for(const k of Object.keys(DEF))if(k in b.data)D[k]=b.data[k];await save(...Object.keys(DEF));location.reload();return}
-  const libs=b.libs||{},items=(b.has||[]).map(k=>[k,k.startsWith('lib:')?(libs[k.slice(4)]?.name||'字卡庫')+'｜字卡庫':PARTS[k]||k]);
-  if(!items.length)throw Error('備份沒有可匯入的類別');
-  choose(items,'匯入所選資料',async keys=>{
-   if(keys.includes('contacts'))D.contacts=Array.isArray(b.contacts)?b.contacts:[];
-   if(keys.includes('s')&&b.s)D.s={...DEF.s,...b.s};
-   if(keys.includes('sounds'))D.sounds=Array.isArray(b.sounds)?b.sounds:[];
-   if(keys.includes('msgs'))D.msgs=Array.isArray(b.msgs)?b.msgs:[];
-   if(keys.includes('diary'))D.milkArchive=b.milkArchive||D.milkArchive;
-   for(const k of keys.filter(x=>x.startsWith('lib:'))){const lib=libs[k.slice(4)];if(!lib)continue;const r=k.slice(4);D.groups=D.groups.filter(g=>g.r!==r).concat((lib.groups||[]).map(g=>({...g,r})));D.cards=D.cards.filter(c=>c.r!==r).concat((lib.cards||[]).map(c=>({...c,r})));}
-   await save(...Object.keys(DEF));toast('匯入完成');location.reload();
-  });
- }catch(e){toast('匯入失敗：'+(e?.message||'檔案格式或內容不正確'))}},true);
+  if(b.app==='ditto-own'&&b.v===4&&b.data){if(!confirm('這是全量備份。確定以備份內容完整恢復網站資料？'))return;D={...structuredClone(DEF),...b.data,s:{...DEF.s,...(b.data.s||{})}};await save(...Object.keys(DEF));toast('全量資料已恢復');location.reload();return}
+  if(b.app==='ditto-own'&&[1,2,3].includes(b.v)){
+   const libs=b.libs||{},items=(b.has||[]).map(k=>[k,k.startsWith('lib:')?(libs[k.slice(4)]?.name||'字卡庫')+'｜字卡庫':PARTS[k]||k]);
+   if(!items.length)throw Error('備份沒有可匯入的類別');
+   choose(items,'匯入所選資料',async keys=>{if(keys.includes('contacts'))D.contacts=Array.isArray(b.contacts)?b.contacts:[];if(keys.includes('s')&&b.s)D.s={...DEF.s,...b.s};if(keys.includes('sounds'))D.sounds=b.sounds||[];if(keys.includes('msgs'))D.msgs=b.msgs||[];if(keys.includes('diary'))D.milkArchive=b.milkArchive||D.milkArchive;for(const k of keys.filter(x=>x.startsWith('lib:'))){const r=k.slice(4),lib=libs[r];if(lib){D.groups=D.groups.filter(g=>g.r!==r).concat((lib.groups||[]).map(g=>({...g,r})));D.cards=D.cards.filter(c=>c.r!==r).concat((lib.cards||[]).map(c=>({...c,r})));}}await save(...Object.keys(DEF));toast('匯入完成');location.reload()});return;
+  }
+  // 通用 JSON 資料：接受完整 D、常見聊天/字卡欄位或字卡陣列
+  const data=b.data&&typeof b.data==='object'?b.data:b;
+  if(Array.isArray(data.cards)||Array.isArray(data.messages)||Array.isArray(data.contacts)||data.settings){
+   const opts=[];if(Array.isArray(data.cards))opts.push(['cards','字卡庫']);if(Array.isArray(data.messages))opts.push(['msgs','聊天記錄']);if(Array.isArray(data.contacts))opts.push(['contacts','通訊錄']);if(data.settings||data.s)opts.push(['s','設定']);
+   choose(opts,'選擇匯入資料',async keys=>{for(const k of keys){if(k==='cards'){D.cards=data.cards.map((c,i)=>({id:c.id||Date.now()+i,t:c.t??c.text??c.content??'',g:c.g??c.group??'未分組',r:c.r||role,off:!!c.off})).filter(c=>c.t);D.groups=[...new Set(D.cards.map(c=>c.g))].map(n=>({n,r:role,off:false}))}else if(k==='msgs')D.msgs=data.messages;else if(k==='contacts')D.contacts=data.contacts;else if(k==='s')D.s={...D.s,...(data.settings||data.s)}}await save(...Object.keys(DEF));toast('資料匯入完成');render()});return;
+  }
+  throw Error('無法辨認此 JSON 的資料結構');
+ }catch(e){toast('匯入失敗：'+(e?.message||'格式不正確'))}},true);
 }
 function exportDitto(){
- const items=[...Object.entries(PARTS).filter(([k])=>k!=='milkExtras'),...roles().map(r=>['lib:'+r,roleName(r)+'｜字卡庫'])];
- choose(items,'匯出 Ditto 備份',keys=>{const out={app:'ditto-own',v:3,createdAt:new Date().toISOString(),has:keys,libs:{}};
-  for(const k of keys){if(k.startsWith('lib:')){const r=k.slice(4);out.libs[r]={name:roleName(r),groups:D.groups.filter(g=>g.r===r),cards:D.cards.filter(c=>c.r===r)}}
-   else if(k==='diary')out.milkArchive=D.milkArchive||{};
-   else out[k]=D[k];}
-  download('ditto-backup.json',JSON.stringify(out));
- });
+ const out={app:'ditto-own',v:4,createdAt:new Date().toISOString(),data:structuredClone(D)};
+ download('ditto-full-backup.json',JSON.stringify(out));
+}
+function exportSelected(){
+ const items=[['s','設定與外觀'],['contacts','通訊錄'],['msgs','聊天記錄'],['sounds','音效'],['diary','日記及保留資料'],...roles().map(r=>['lib:'+r,roleName(r)+'｜字卡庫'])];
+ choose(items,'選擇要備份的資料',keys=>{const out={app:'ditto-own',v:3,createdAt:new Date().toISOString(),has:keys,libs:{}};for(const k of keys){if(k.startsWith('lib:')){const r=k.slice(4);out.libs[r]={name:roleName(r),groups:D.groups.filter(g=>g.r===r),cards:D.cards.filter(c=>c.r===r)}}else if(k==='diary')out.milkArchive=D.milkArchive||{};else out[k]=D[k]}download('ditto-selected-backup.json',JSON.stringify(out))});
 }
 function exportMilk(){
  const items=[];const contacts=friends();
@@ -222,7 +242,7 @@ function exportMilk(){
 }
 /* 設定 */
 function set(k,v){D.s[k]=v;save('s');if(['auto','aMin','aMax'].includes(k))plan();theme()}
-const sw=(k,t)=>el('label',{className:'field sw'},t,el('input',{type:'checkbox',checked:D.s[k],onchange:async e=>{const on=e.target.checked;if(k==='notify'&&on&&(!window.Notification||await Notification.requestPermission()!=='granted')){e.target.checked=false;return toast('系統未允許通知（iPhone 需先加到主畫面）')}set(k,on)}}));
+const sw=(k,t)=>el('label',{className:'field sw'},t,el('input',{type:'checkbox',checked:D.s[k],onchange:async e=>{const on=e.target.checked;if(k==='notify'&&on&&(!window.Notification||await Notification.requestPermission()!=='granted')){e.target.checked=false;return toast('系統未允許通知（iPhone 需先加到主畫面）')}if(k==='keepAlive'&&on){if(!navigator.wakeLock?.request){e.target.checked=false;return toast('此瀏覽器不支援螢幕喚醒鎖定')}try{window._dittoWake=await navigator.wakeLock.request('screen')}catch{e.target.checked=false;return toast('設備未允許保持喚醒')}}if(k==='keepAlive'&&!on){window._dittoWake?.release?.();window._dittoWake=null}set(k,on)}}));
 const fld=(k,t,type='text')=>el('label',{className:'field'},t,el(type==='area'?'textarea':'input',{...(type!=='area'&&{type}),value:D.s[k],onchange:e=>set(k,type==='number'?Math.max(0,+e.target.value||0):e.target.value)}));
 const pic=(k,t)=>el('div',{className:'chips'},btn('上傳'+t,()=>file('image/*',v=>{set(k,v);toast('已更新')})),btn('清除'+t,()=>set(k,'')));
 const pair=(...x)=>el('div',{className:'pair'},x);
@@ -230,8 +250,7 @@ const pages={
  reply:['回覆',()=>[pair(fld('min','最短延遲（秒）','number'),fld('max','最長延遲（秒）','number')),sw('auto','主動發訊息'),pair(fld('aMin','最短間隔（分）','number'),fld('aMax','最長間隔（分）','number')),pair(sw('seen','已讀不回'),fld('seenP','機率 %','number')),pair(sw('quote','引用回覆'),fld('quoteP','機率 %','number')),pair(sw('join','連句'),sw('notify','通知'))]],
  look:['外觀設定',()=>[el('div',{className:'chips'},Object.keys(PAL).map(n=>btn(n,()=>{set('palette',n);render()},'chip'+(D.s.palette===n?' on':''))),btn('音效設定',()=>{view='sound';render()})),el('label',{className:'field'},'主題',el('select',{onchange:e=>set('theme',e.target.value)},[['auto','跟隨系統'],['light','日'],['dark','夜']].map(([v,t])=>el('option',{value:v,selected:D.s.theme===v},t)))),pair(sw('showName','名稱'),sw('showAv','頭像'),sw('time','點擊看時間'),sw('read','已讀')),fld('me','我的名稱'),pic('meAv','我的頭像'),pic('bg','聊天背景'),pair(fld('readText','已讀文字'),fld('typing','輸入中文字')),pair(fld('size','字體大小','number'),fld('font','字體名稱')),fld('fontUrl','字體檔案網址'),fld('css','自訂 CSS（氣泡用 .bubble、.me .bubble）','area'),fld('cssUrl','CSS 網址')]],
  sound:['音效',()=>[pair(sw('sound','音效'),sw('rand','隨機播放')),D.sounds.map(x=>el('div',{className:'item'+(x.on?'':' off')},el('span',{},x.name),btn('試聽',()=>new Audio(x.src).play()),btn(x.on?'停用':'啟用',()=>{x.on=!x.on;save('sounds');render()}),btn('刪除',()=>{D.sounds=D.sounds.filter(y=>y!==x);save('sounds');render()}))),btn('上傳音效',()=>file('audio/*',(src,name)=>{D.sounds.push({src,name,on:true});save('sounds');render()}))]],
- data:['資料',()=>[el('div',{className:'chips'},btn('匯出 Ditto',exportDitto),btn('匯出 Milk 相容',exportMilk),btn('匯入 JSON',importData),
- btn('清空聊天',()=>{if(confirm('刪除所有訊息？')){D.msgs=[];D.meta.due=0;save('msgs','meta');toast('已刪除')}}),btn('重置全部',async()=>{if(confirm('所有資料將永久刪除')){await tx('readwrite',o=>o.clear());location.reload()}}))]]};
+ data:['資料管理',()=>[el('h3',{},'備份與恢復'),el('p',{className:'meta'},'備份文件會下載到設備；全量備份包含本網站目前保存的全部資料。'),el('div',{className:'chips'},btn('選擇資料備份',exportSelected),btn('全量備份',exportDitto),btn('導入備份',importData)),el('hr'),el('h3',{},'設備與通知'),sw('notify','允許通知（需授予系統權限）'),sw('keepAlive','保持螢幕喚醒（僅在頁面前景有效）'),el('p',{className:'meta'},'手機系統可能暫停背景網頁；網站無法自行申請永久後台執行權限，亦不會播放隱藏音訊冒充保活。通知權限不代表關閉網站後一定能收到推送。'),el('hr'),el('h3',{},'清除資料'),el('p',{className:'meta'},'清除後會刪除本網站本機保存的全部資料，並恢復初始狀態。'),btn('清除網站全部資料',async()=>{if(confirm('確定清除網站的所有資料？此操作無法復原。建議先下載全量備份。')){await tx('readwrite',o=>o.clear());location.reload()}})]]};
 function theme(){const s=D.s,r=document.documentElement;r.classList.toggle('dark',s.theme==='dark'||s.theme==='auto'&&matchMedia('(prefers-color-scheme:dark)').matches);r.style.setProperty('--size',(s.size||13)+'px');
  let css=s.cssUrl?`@import url(${JSON.stringify(s.cssUrl)});\n`:'';const c=(PAL[s.palette]||PAL.霧砂)[r.classList.contains('dark')?1:0].split(' ');
  css+=':root,:root.dark{'+['bg','soft','fg','me','meFg','ta','taFg'].map((k,i)=>`--${k}:#${c[i]}`).join(';')+'}';if(s.fontUrl)css+=`@font-face{font-family:UserFont;src:url(${JSON.stringify(s.fontUrl)})}`;
@@ -250,4 +269,4 @@ function render(){const a=$('#app'),old=a.querySelector('.scroll')?.scrollTop;th
  const F=friends().length?friends():D.contacts;D.s.cur||=F[0].id;D.msgs.forEach(m=>m.c||=D.s.group?'group':F[0].id);
  const oc=D.cards.filter(c=>!c.r),og=D.groups.filter(g=>!g.r);if(oc.length||og.length){D.cards=D.cards.filter(c=>c.r);D.groups=D.groups.filter(g=>g.r);for(const f of F){D.cards.push(...oc.map((c,i)=>({...c,id:f.id+'-'+i,r:f.id})));D.groups.push(...og.map(g=>({...g,r:f.id})))}}
  await save('contacts','members','s','msgs','cards','groups');
- setInterval(()=>{const t=$('#clock');if(t){const v=new Date().toTimeString().slice(0,5);if(t.textContent!==v)render()}},1000);if(D.s.auto&&!D.meta.next)plan();render();setInterval(tick,500);matchMedia('(prefers-color-scheme:dark)').onchange=theme;navigator.storage?.persist?.();navigator.serviceWorker?.register('sw.js').catch(()=>{})}catch{toast('無法開啟本機儲存')}})();
+ setInterval(()=>{const t=$('#clock');if(t){const v=new Date().toTimeString().slice(0,5);if(t.textContent!==v)render()}},1000);if(D.s.auto&&!D.meta.next)plan();render();setInterval(tick,500);matchMedia('(prefers-color-scheme:dark)').onchange=theme;navigator.storage?.persist?.();navigator.serviceWorker?.register('sw.js').catch(()=>{});document.addEventListener('visibilitychange',async()=>{if(!document.hidden&&D?.s?.keepAlive&&navigator.wakeLock&&!window._dittoWake){try{window._dittoWake=await navigator.wakeLock.request('screen')}catch{}}})}catch{toast('無法開啟本機儲存')}})();
