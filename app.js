@@ -48,20 +48,21 @@ function reply(c=thread(),quiet){const ids=(c==='group'?friends().filter(x=>x.gr
   const show=t+(i?500+Math.random()*2000:0),typed=(i?900:500)+Math.random()*1300+Math.min(m.text.length*90,3200)+(chance(18)?1200+Math.random()*1800:0);
   t=show+typed;line.push({c,m,show,at:t})}
  read(c);save('meta','msgs');tick()}
-function deliver(n){const line=D.meta.q||[],i=line.findIndex(x=>x.at<=n);if(i<0)return;const [x]=line.splice(i,1);
+function deliver(n){if(window._rcUserTurn?.())return;const line=D.meta.q||[],i=line.findIndex(x=>x.at<=n);if(i<0)return;const [x]=line.splice(i,1);
  // 網頁被暫停過的話，後面的訊息順延，回來仍是一則一則出現
  const late=n-x.at;if(late>1000)line.forEach(y=>{if(y.c===x.c){y.show+=late;y.at+=late}});save('meta');
  if(x.c!=='group'&&!who(x.c))return;read(x.c);
- push(x.m);beep();notify(sender(x.m).name,x.m.text)}
+ push(x.m);if(!line.some(y=>y.c===x.c)&&x.c===thread())window._rcDreamDone?.();beep();notify(sender(x.m).name,x.m.text)}
 const dots=()=>{const t=(D.s.typing||'').replace(/[….。．\s]+$/,'');return t||D.s.typing?[el('span',{className:'wave'},[...t].map((ch,i)=>el('i',{style:`animation-delay:${i*.09}s`},ch===' '?'\u00a0':ch))),el('span',{className:'dots'},el('b'),el('b'),el('b'))]:[]};
 const read=c=>D.msgs.forEach(x=>{if(x.c===c&&x.who==='me')x.read=true});
-function trigger(){if(D.meta.due)return;if(D.s.seen&&chance(D.s.seenP)){read(thread());save('msgs');return render()}
+function trigger(){if(D.meta.due)return;D.meta.auto=false;
  D.meta.to=thread();D.meta.due=Date.now()+between(D.s.min,D.s.max)*1000;save('meta');tick()}
 function plan(){D.meta.next=D.s.auto?Date.now()+between(D.s.aMin,D.s.aMax)*60000:0;save('meta')}
-function tick(){const n=Date.now(),m=D.meta;if(m.due&&n>=m.due){m.due=0;save('meta');reply(m.to)}
+function tick(){const n=Date.now(),m=D.meta;if(m.due&&n>=m.due){m.due=0;save('meta');if(m.auto&&D.s.seen&&chance(D.s.seenP)){read(m.to);save('msgs');if(view==='chat')refreshChat()}else if(m.to===thread())window.simulateReply();else reply(m.to)}
  D.contacts.forEach(c=>{if(!c.ok&&n>=c.at){c.ok=true;D.s.cur||=c.id;save('contacts','s');toast(c.name+' 通過了你的好友申請');if(view==='book')render()}});if(D.s.auto&&m.next&&n>=m.next){plan();reply(thread(),true)}
- deliver(n);const t=(!!m.due&&m.to===thread())||(m.q||[]).some(x=>x.c===thread()&&x.show<=Date.now()&&x.at>Date.now());if(t!==typing){typing=t;const e=$('.typing');if(e)e.replaceChildren(...(t?dots():[]));const l=$('.scroll');if(view==='chat'&&t&&l)l.scrollTop=l.scrollHeight}}
-function send(text){if(!text.trim())return;push({who:'me',text:text.trim()});beep()}
+ deliver(n);const t=!window._rcUserTurn?.()&&((!!m.due&&m.to===thread())||(m.q||[]).some(x=>x.c===thread()&&x.show<=Date.now()&&x.at>Date.now()));if(t!==typing){typing=t;const e=$('.typing');if(e)e.replaceChildren(...(t?dots():[]));const l=$('.scroll');if(view==='chat'&&t&&l)l.scrollTop=l.scrollHeight}}
+// 每次发送后重新倒数，时间到梦角自动回复（反向模式由字卡模块安排）
+function send(text){if(!text.trim())return;push({who:'me',text:text.trim()});beep();if(window.reverseOn?.())return;D.meta.to=thread();D.meta.due=Date.now()+between(D.s.min,Math.max(D.s.min,D.s.max))*1000;D.meta.auto=true;save('meta')}
 const sender=m=>m.who==='me'?{name:D.s.me,av:D.s.meAv}:who(m.by||m.c)||{name:D.s.ta,av:D.s.taAv};
 function addCards(text,group,r){const have=new Set(D.cards.filter(c=>c.r===r).map(c=>c.t));let n=0;groupsOf(r);for(let line of text.split(/\r?\n/)){line=line.trim();const g=line.match(/^【(.+)】$/);if(g){group=g[1].trim();continue}if(!line||have.has(line))continue;
  if(!D.groups.some(x=>x.r===r&&x.n===group))D.groups.push({n:group,off:false,r});D.cards.push({id:Date.now()+Math.random(),t:line,g:group,r,off:false});have.add(line);n++}save('cards','groups');return n}
@@ -75,11 +76,12 @@ function rooms(){const last=id=>D.msgs.findLast(m=>m.c===id),all=friends().map(c
   return btn([face(c,'av xl'),el('span',{},el('b',{},c.name),el('small',{className:'meta one'},m?m.text||(m.img?'[圖片]':''):'')),m?el('span',{className:'side'},el('small',{className:'meta'},stamp(m.at)),n?el('em',{},n):el('small',{className:'meta'},m.who==='me'?(m.read?'已讀':'未讀'):'已讀')):''],
   ()=>{D.s.group=id==='group';if(!D.s.group)D.s.cur=id;save('s');view='chat';render()},'item room')}))]}
 function chat(){const s=D.s,list=el('div',{className:'scroll'});if(D.msgs.some(m=>m.c===thread()&&m.seen===false)){D.msgs.forEach(m=>{if(m.c===thread())delete m.seen});save('msgs')}if(s.bg)list.style.backgroundImage=`url("${s.bg}")`;
- const all=D.msgs.filter(x=>x.c===thread()),at=focusId===null?-1:all.findIndex(x=>x.id===focusId),from=at<0?Math.max(0,all.length-300):Math.max(0,Math.min(at-20,all.length-300));
+ const all=D.msgs.filter(x=>x.c===thread()&&(!window.shown||shown(x))),at=focusId===null?-1:all.findIndex(x=>x.id===focusId),from=at<0?Math.max(0,all.length-300):Math.max(0,Math.min(at-20,all.length-300));
  for(const m of all.slice(from,from+300)){const w=sender(m),mine=m.who==='me',av=el('i',{className:'av'});if(w.av)av.style.backgroundImage=`url("${w.av}")`;
+  if(m.x?.deletedBy==='dream'){list.append(el('small',{className:'meta sys'},(who(m.c)?.name||'梦角')+' 删除了一条消息'));continue}
   if(m.raw?.sender==='system'){list.append(el('small',{className:'meta sys'},m.text));continue}
   const row=el('div',{className:'row'+(mine?' me':'')+(fresh.has(m.id)?' rise':'')});if(fresh.has(m.id))setTimeout(()=>fresh.delete(m.id),900);if(m.id===focusId)row.classList.add('hitrow');const note=mine&&s.read&&m.read?s.readText:'';
-  row.append(...[s.showAv&&av,el('div',{className:'col'},s.showName&&el('small',{className:'meta'},w.name),m.fwd&&el('small',{className:'meta'},'↪ 转寄'),m.q&&el('div',{className:'quote'},m.q),
+  row.append(...[s.showAv&&av,el('div',{className:'col'},s.showName&&el('small',{className:'meta'},w.name),m.fwd&&el('small',{className:'meta'},'↪ 转寄'),window.rcLabel?.(m)&&el('small',{className:'meta'},rcLabel(m)),m.q&&el('div',{className:'quote'},m.q),
   btn([picture(m),m.text||(m.img?'':m.raw?.type==='music-invite'?'[聽歌邀請]':'')].filter(Boolean),()=>menu(m,row),'bubble'),el('small',{className:'meta',hidden:true},new Date(m.at).toLocaleString('zh-Hant',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})),note&&el('small',{className:'meta'},note))].filter(Boolean));list.append(row)}
  const input=el('input',{enterKeyHint:'send',value:chat.draft||'',oninput:()=>chat.draft=input.value,onkeydown:e=>{if(e.key==='Enter'&&!e.isComposing)go()}});
  const go=()=>launch(input,input.value);

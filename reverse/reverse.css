@@ -1,0 +1,6 @@
+/* 反向模式：颜色接到本版色盘，面板固定在聊天室底部 */
+:root,html.dark{--primary-bg:var(--bg);--secondary-bg:color-mix(in srgb,var(--bg) 70%,#888);--text-primary:var(--fg,CanvasText);--text-secondary:var(--sub);--border-color:var(--line);--accent-color:var(--me);--accent-color-rgb:103,98,98;--message-sent-bg:var(--me);--message-sent-text:var(--meFg);--message-received-bg:var(--ta);--message-received-text:var(--taFg)}
+#rc-host{position:fixed;left:0;right:0;bottom:0;z-index:3;background:var(--bg);padding-bottom:env(safe-area-inset-bottom,0px)}#rc-host[hidden]{display:none}
+.rc-input{display:flex;gap:8px;align-items:center;padding:10px 14px}.rc-input textarea{flex:1;resize:none;font:inherit;font-size:16px;padding:10px 14px;border-radius:22px;border:1px solid var(--line);background:transparent;color:inherit}
+body.rc-on #app footer,body.rc-on #app .typing{display:none}body.rc-on #app .scroll{padding-bottom:var(--rc-h,340px)}
+.modal{display:none;position:fixed;inset:0;z-index:30;background:#0008;align-items:center;justify-content:center}.modal-content{width:min(420px,92vw);max-height:86vh;overflow:auto;background:var(--bg);border-radius:20px;padding:16px}

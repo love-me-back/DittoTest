@@ -28,6 +28,7 @@ async function importMilk(b){
   }
   const cur=ids.includes(b.sessionId)?b.sessionId:ids[0],set=get(cur,'chatSettings')||{};
   if(set.myName)D.s.me=set.myName;const mine=media(get(cur,'myAvatar'),b.mediaStore);if(mine)D.s.meAv=mine;
+  for(const[k,v]of Object.entries(b.localStorage||{}))if(/^rc_/.test(k))localStorage.setItem(k,typeof v==="string"?v:JSON.stringify(v));
   D.s.cur=cur;D.s.group=false;D.meta.due=0;D.meta.q=[];D.milk={...b,imported:ids};
   try{await Promise.all(Object.keys(DEF).map(k=>tx('readwrite',o=>o.put(D[k],k))));location.reload()}
   catch{toast('匯入失敗：儲存空間可能不足');setTimeout(()=>location.reload(),2000)}

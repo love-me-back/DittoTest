@@ -52,6 +52,7 @@ function videoCall(){
 const ic=(n,label,fn)=>{const b=btn(el('i',{className:'fas fa-'+n}),fn,'b');b.title=label;b.setAttribute('aria-label',label);return b};
 function chatTools(){
   return[ic('video','视频通话',videoCall),ic('magnifying-glass','搜索聊天记录',searchChat),
-    ic(D.s.join?'layer-group':'note-sticky','字卡模式：'+(D.s.join?'连句':'单句'),()=>{set('join',!D.s.join);toast('字卡模式：'+(D.s.join?'连句':'单句'));refreshChat()}),
-    ic('gear','聊天室设置',()=>sheet(el('div',{className:'chips'},btn('回复节奏与机率',()=>{close();view='reply';render()}),btn('外观与头像',()=>{close();view='look';render()}),btn('音效',()=>{close();view='sound';render()}))))];
+    ic('clone','字卡模式：一般／反向',()=>{const t=document.getElementById('rc-toggle-btn');if(!t)return toast('请进入一对一聊天室');t.click()}),
+    ic('bars','本聊天室选单',()=>window.ReverseCards?.openChatMenu()),
+    ic('gear','聊天室设置',()=>sheet(el('div',{className:'chips'},btn('字卡功能（系统干预）',()=>{close();window.ReverseCards?.open()}),btn('我的字卡库（反向）',()=>{close();window.ReverseCards?.openLibrary()}),btn('回复节奏与机率',()=>{close();view='reply';render()}),btn('外观与头像',()=>{close();view='look';render()}),btn('音效',()=>{close();view='sound';render()}))))];
 }

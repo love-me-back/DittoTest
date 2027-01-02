@@ -6,7 +6,7 @@ const libGroups=id=>ready()?D.groups.filter(g=>g.r===id).map(g=>({name:g.n,disab
 Object.defineProperties(window,{
   SESSION_ID:{get:()=>ready()?(who(D.s.cur)?.ok?D.s.cur:friends()[0]?.id):undefined},
   sessionList:{get:()=>ready()?friends().map(c=>({id:c.id,name:c.name,createdAt:0})):[]},
-  settings:{get:()=>ready()?{myName:D.s.me,partnerName:who(window.SESSION_ID)?.name}:{}},
+  settings:{get:()=>ready()?{get myName(){return D.s.me},set myName(v){set('me',v)},myStatus:D.s.myStatus||'',partnerName:who(window.SESSION_ID)?.name,replyDelayMin:D.s.min*1000,replyDelayMax:D.s.max*1000,typingIndicatorEnabled:true,typingText:D.s.typing}:{}},
   customReplies:{get:()=>lib(window.SESSION_ID)},
   customReplyGroups:{get:()=>libGroups(window.SESSION_ID)},
   stickerLibrary:{get:()=>[]}
