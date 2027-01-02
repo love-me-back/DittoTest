@@ -1,1 +1,30 @@
-{"name": "ฺﾟ𝘿𝙞𝙩𝙩𝙤₊‧", "short_name": "ฺﾟ𝘿𝙞𝙩𝙩𝙤₊‧", "start_url": "./", "scope": "./", "display": "standalone", "background_color": "#d9d9dc", "theme_color": "#d9d9dc", "icons": [{"src": "apple-touch-icon.png", "sizes": "180x180", "type": "image/png"}]}
+{
+ "id": "./",
+ "name": "ฺﾟ𝘿𝙞𝙩𝙩𝙤₊‧",
+ "short_name": "ฺﾟ𝘿𝙞𝙩𝙩𝙤₊‧",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#d9d9dc",
+ "theme_color": "#d9d9dc",
+ "icons": [
+  {
+   "src": "icons/icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "icons/icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "icons/maskable-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ]
+}
